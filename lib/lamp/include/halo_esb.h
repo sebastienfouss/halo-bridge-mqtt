@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): accept the lamp's ACKs that carry 2 data bytes. */
 /* ESB frames for the ScreenBar Halo (1st gen). Kept free of ESP-IDF so it can be
  * tested on a PC.
  *

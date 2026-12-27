@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Modified 2026-12-27 (halo-bridge-mqtt): HALO_SNIFF option.
 menu "Halo bridge"
 
     choice HALO_BRIDGE_LINK

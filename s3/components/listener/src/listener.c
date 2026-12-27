@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): listener_block_us() for the sniffer. */
 #include "listener.h"
 
 #include <stdatomic.h>

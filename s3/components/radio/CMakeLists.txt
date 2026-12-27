@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Modified 2026-12-27 (halo-bridge-mqtt): build sniff.c.
 idf_component_register(
     SRCS "src/radio.c" "src/sniff.c"
     INCLUDE_DIRS "include"

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Modified 2026-12-27 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame. */
 #include <stdio.h>
 
 #include "check.h"

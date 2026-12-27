@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): send like the remote, ask the lamp after boot, optional sniffer. */
 #include "radio.h"
 
 #include <stdatomic.h>

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): listener_block_us() for the sniffer. */
 /* Always-on listener. Core 1 keeps the ADC ring running and folds each lap
  * into block sums; core 0 gates on energy and demods only around loud
  * stretches. The radio is the listener's while listener_ring runs.

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows. */
 /* Turns "the lamp should look like this" into radio frames, and keeps track of
  * what the lamp actually is, from our ACKs and from what the remote sends.
  *

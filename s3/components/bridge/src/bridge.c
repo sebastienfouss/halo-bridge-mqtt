@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): report what was learned from the lamp as a sync. */
 #include "bridge.h"
 
 #include <stdatomic.h>
