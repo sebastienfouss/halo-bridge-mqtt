@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-only
+blank_issues_enabled: true
+contact_links:
+  - name: Original project (Home Assistant version)
+    url: https://github.com/ESPBoards/screenbar-halo-bridge
+    about: Issues with the upstream Home Assistant setup belong there.

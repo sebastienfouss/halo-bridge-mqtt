@@ -1,0 +1,247 @@
+# Halo Bridge MQTT
+
+[English](README.md) · **Français**
+
+MQTT et une page web pour la BenQ ScreenBar Halo de première génération, sans
+perdre sa télécommande. N'importe quel client MQTT peut la piloter : Loxone,
+Node-RED, Home Assistant via MQTT, ou un script.
+
+**Client MQTT** ⇄ broker ⇄ Wi-Fi ⇄ **ESP32-C3** (ESPHome) ⇄ UART ⇄ **ESP32-S3** ⇄ 2405 MHz ⇄ **lampe** et sa télécommande
+
+Basé sur [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+v1.0.0, qui pilote la lampe depuis Home Assistant. Ce fork garde sa radio S3
+et son pont C3. Il fait émettre au S3 les trames d'état comme la
+télécommande, et ajoute MQTT et une page web au C3. Le README d'origine est
+conservé dans [README.upstream.md](README.upstream.md) (en anglais).
+
+Non officiel : sans lien avec BenQ ni ESPBoards, ni approuvé par eux (voir
+l'[avertissement](#avertissement)). Construit et testé avec une Halo 1, une
+télécommande et un pont.
+
+<img src="docs/screenshots/control-fr.png" alt="L'onglet Piloter de la page web du pont, en mode démo" width="320"> <img src="docs/screenshots/settings-fr.png" alt="L'onglet Réglages : appairage, client MQTT, mot de passe et langue" width="320">
+
+## Ce que ça fait
+
+- **Zones avant** et **arrière**, chacune allumée ou éteinte, plus la
+  luminosité (1–100 %) et la température de couleur (2700–6500 K), par MQTT.
+  Les deux zones partagent une même luminosité et une même teinte, comme sur
+  la lampe.
+- **Les états** tels que le pont les connaît, retenus : ce qu'il a envoyé ou
+  entendu de la télécommande, et ce que la lampe a répondu. Après une coupure
+  de courant, le pont interroge la lampe : le premier état publié est donc le
+  vrai.
+- **Une page web** sur le C3 : pilotage, test guidé en 10 étapes, état du
+  pont et réglages (appairage, client MQTT et préfixe des sujets, mot de passe
+  de la page), en français ou en anglais. Authentification Digest, avec
+  `admin` / `admin` tant que tu n'as pas choisi ton mot de passe.
+- **La télécommande fonctionne toujours**, et ses changements apparaissent
+  sur MQTT.
+
+## Différences avec ESPBoards v1.0.0
+
+| | ESPBoards v1.0.0 | Ce projet |
+|---|---|---|
+| Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client |
+| Réglages | dans le YAML, puis reflasher | broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web |
+| Page web | aucune | pilotage, test guidé, état, réglages, français et anglais |
+| Appairage | bouton Home Assistant | bouton de la page ou sujet `pair` |
+| Émission d'un état (S3) | une trame | comme la télécommande : deux réveils après un repos, puis 3 copies espacées de 100 ms, chacune avec un nouveau PID |
+| Changements de zone, de luminosité et de teinte, sur notre lampe | 2 étapes de zone sur 8 appliquées (seulement les deux extinctions) | 8 sur 8, plus luminosité et teinte ; le test guidé 10 sur 10 |
+| Allumer sur d'autres zones | — | les zones sont réglées pendant que la lampe est encore éteinte, donc les anciennes ne clignotent pas |
+| Après une coupure de courant | état inconnu jusqu'à la prochaine commande ou un tour de télécommande | le S3 interroge la lampe ; le vrai état est publié au démarrage |
+| Niveaux renvoyés | — | l'état reprend la luminosité ou la teinte envoyée (3400 reste 3400) |
+| Tests et CI | tests sur PC, compilation du C3 | aussi les tests des composants du C3, la compilation du C3 MQTT et celle du S3 au commit ESP-IDF imposé |
+
+Les changements du S3, et les captures de la télécommande qui les ont
+guidés, sont dans [docs/protocol.md](docs/protocol.md) et le
+[CHANGELOG](CHANGELOG.md) (en anglais).
+
+## Matériel
+
+- [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/) : la radio.
+- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) : Wi-Fi, MQTT et la page web.
+- 4 fils et un câble USB-C. Chaque carte alimente les deux.
+- Une BenQ ScreenBar Halo (première génération) et sa télécommande.
+
+Un C3 à antenne externe n'a pas été testé : voir le
+[câblage](docs/wiring.md#a-c3-with-an-external-antenna-not-tested).
+
+## Câblage
+
+| ESP32-C3 | | ESP32-S3 |
+|---|:---:|---|
+| 5V | — | 5V |
+| GND | — | GND |
+| GPIO8 (TX) | → | GPIO2 (RX) |
+| GPIO7 (RX) | ← | GPIO1 (TX) |
+
+La liaison tourne à 115200 bauds. Ne branche **qu'un câble USB à la fois** :
+chaque carte alimente l'autre par le fil 5V. Schéma et détails :
+[docs/wiring.md](docs/wiring.md).
+
+## Démarrage rapide
+
+Testé sous macOS (Apple silicon) seulement ; ni Linux ni Windows n'ont été
+essayés. Les étapes complètes, les versions et les pièges sont dans
+[docs/installation.md](docs/installation.md).
+
+1. **Récupère le code.**
+
+   ```sh
+   git clone https://github.com/OWNER/halo-bridge-mqtt
+   cd halo-bridge-mqtt
+   ```
+
+2. **Le S3** exige ESP-IDF au commit
+   `25fe69f946311abdaf9ad56591f25fedbc20ac98` : sa radio utilise des
+   fonctions PHY privées, qui changent d'une version d'ESP-IDF à l'autre
+   ([pourquoi](docs/installation.md#why-one-exact-esp-idf-commit)). Une fois
+   cet ESP-IDF installé et son `export.sh` lancé, branche seulement le S3 :
+
+   ```sh
+   (cd s3 && idf.py build)
+   ls /dev/cu.usbmodem*        # le port du S3
+   (cd s3/build && esptool --chip esp32s3 -p PORT --before usb-reset write-flash @flash_args)
+   ```
+
+   L'image ESPBoards v1.0.0 n'a pas le correctif : compile le S3 depuis ce
+   dépôt.
+
+3. **Le C3** se compile avec ESPHome 2026.9.1 (`pip install esphome==2026.9.1`).
+   Ouvre un nouveau terminal, où le `export.sh` d'ESP-IDF n'a pas été lancé,
+   et branche seulement le C3 :
+
+   ```sh
+   cd mqtt
+   cp secrets.example.yaml secrets.yaml   # Wi-Fi, broker MQTT, mot de passe OTA
+   esphome config halo-mqtt.yaml
+   esphome run halo-mqtt.yaml --device PORT
+   ```
+
+   Les mises à jour suivantes passent par le Wi-Fi :
+   `esphome upload halo-mqtt.yaml --device <adresse du C3>`, avec tous les
+   onglets de la page fermés.
+
+4. **Premier démarrage.** Ouvre `http://<adresse du C3>/`, connecte-toi avec
+   `admin` / `admin` et choisis un nouveau mot de passe. Puis, dans
+   **Réglages** : appaire la télécommande ([appairage](docs/pairing.md)),
+   vérifie le client MQTT et le préfixe des sujets (`benq/halo` par défaut),
+   et choisis la langue.
+
+## MQTT
+
+Les sujets sont sous le préfixe (`benq/halo` par défaut). Publie les
+commandes **sans retain**.
+
+| Commande | Charge | État | Charge |
+|---|---|---|---|
+| `front/set` | `0` ou `1` | `front/state` | `1`, `0`, ou `-1` inconnu |
+| `back/set` | `0` ou `1` | `back/state` | `1`, `0`, ou `-1` inconnu |
+| `brightness/set` | `0`–`100` (`0` éteint la lampe) | `brightness/state` | `1`–`100`, `0` éteinte, ou `-1` inconnu |
+| `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, ou `-1` inconnu |
+| `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | l'état du pont |
+
+**Ne renvoie jamais un état vers un sujet `/set`.** Une règle qui recopie
+`front/state` dans `front/set` transforme les retours du pont en commandes.
+Pendant nos tests, une telle automatisation a éteint la lampe toute seule.
+Toutes les règles (retain, QoS, commandes ignorées, textes d'état) sont dans
+[docs/mqtt.md](docs/mqtt.md).
+
+## Loxone
+
+Loxone parle MQTT via un broker : envoie les commandes depuis des sorties
+virtuelles, lis les états dans des entrées virtuelles, et écarte les `-1`
+(inconnu). La [section Loxone](docs/mqtt.md#loxone) reste générique :
+aucune configuration de Miniserver n'a été testée pour l'écrire.
+
+## Page web
+
+Cinq onglets : **Piloter**, **Tester** (le test guidé en 10 étapes, avec un
+rapport à copier), **Pont** (lampe appairée, radio, MQTT, signal Wi-Fi,
+durée de fonctionnement), **Journal** et **Réglages**. En français par défaut, en anglais
+depuis Réglages, choix gardé par navigateur. Un mode démo (`?demo`)
+fonctionne sans pont. Détails et API HTTP : [docs/web-ui.md](docs/web-ui.md)
+et [docs/api.md](docs/api.md).
+
+La page et MQTT ne sont pas chiffrés : garde le pont sur ton réseau
+domestique et change le mot de passe par défaut. Voir [SECURITY.md](SECURITY.md).
+
+## Limites
+
+- Une lampe par pont. D'après le projet d'origine, des lampes appairées à la
+  même télécommande comptent pour une seule, et le pont les commande ensemble.
+- Le C3 n'a que 10 sockets réseau. Quelques onglets ouverts sur la page
+  peuvent les épuiser. La page et les mises à jour OTA sont alors refusées,
+  alors que MQTT continue de marcher : ferme les onglets et attends environ
+  30 s ([dépannage](docs/troubleshooting.md#page-or-ota-refused-while-ping-and-mqtt-work)).
+- Une lampe sans courant ne répond rien. Les états restent à `-1`, et le pont
+  la réinterroge après 30 s, puis de plus en plus rarement, au plus toutes
+  les 10 minutes.
+- D'après le projet d'origine, non retesté ici : la molette de la
+  télécommande repart de sa propre dernière valeur tant que la télécommande
+  ne s'est pas endormie puis réveillée.
+- Non testé : un C3 à antenne externe, Linux et Windows, plusieurs lampes,
+  un fonctionnement sur plusieurs jours, et la configuration Home Assistant
+  (`esphome/halo-bridge.yaml`) avec le nouveau S3.
+
+## Sources
+
+| Chemin | Contenu |
+|---|---|
+| `s3/` | Le firmware radio du S3 (ESP-IDF). Le correctif d'émission est dans `s3/components/radio`. |
+| `lib/` | Code C partagé par le S3, le C3 et les tests sur PC : les charges de la lampe (`lamp`), l'émission et l'interrogation (`link`), le modem (`modem`) et le format série C3–S3 (`wire`). |
+| `mqtt/halo-mqtt.yaml` | La configuration du C3 (ESPHome). |
+| `mqtt/components/halo_bridge` | Le côté C3 de la liaison avec le S3 et l'état de la lampe, repris de la v1.0.0, plus `halo_levels` : l'état reprend le niveau envoyé. |
+| `mqtt/components/halo_mqtt` | Les sujets MQTT, les réglages du client et le préfixe. |
+| `mqtt/components/halo_web` | Le serveur de la page web, son API HTTP et son mot de passe. |
+| `mqtt/web/index.html` | La page web, intégrée au firmware du C3. |
+| `mqtt/tests` | Les tests des composants du C3 (`check.sh`). |
+| `esphome/` | La configuration Home Assistant d'origine pour le C3, inchangée. |
+| `test/`, `tools/` | Les tests sur PC (avec les nouveaux cas du simulateur de lampe) et les outils. |
+
+## Documentation (en anglais)
+
+[Installation](docs/installation.md) · [Câblage](docs/wiring.md) ·
+[Appairage](docs/pairing.md) · [Page web](docs/web-ui.md) ·
+[MQTT](docs/mqtt.md) · [API HTTP](docs/api.md) ·
+[Protocole](docs/protocol.md) · [Dépannage](docs/troubleshooting.md) ·
+[Développement](docs/development.md) · [Changelog](CHANGELOG.md) ·
+[Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) · [Crédits](CREDITS.md)
+
+## Avertissement
+
+- Non officiel : sans lien avec BenQ ni ESPBoards, ni approuvé ou pris en
+  charge par eux. BenQ et ScreenBar sont des marques de BenQ Corporation,
+  citées ici seulement pour dire avec quoi cela fonctionne.
+- Rien n'est ouvert ni modifié sur la lampe, et ce dépôt ne contient ni code
+  ni firmware de BenQ. Le protocole radio a été reconstitué à partir du trafic
+  entre une lampe et sa propre télécommande, et des projets cités dans les
+  [crédits](CREDITS.md). La liaison n'est pas chiffrée : rien n'est
+  contourné.
+- À utiliser à tes risques ; aucune garantie (voir [LICENSE](LICENSE)).
+- Le S3 pilote sa radio par des fonctions PHY privées et non documentées. Les
+  auteurs d'esp-sdr-zephyr et de halo-esp32s3 préviennent que cela « may
+  permanently alter the radio's analog characteristics » (peut modifier
+  définitivement les caractéristiques analogiques de la radio). La
+  certification radio du module peut donc ne pas couvrir cet usage. Respecte
+  les règles radio de ton pays, et utilise la plus faible puissance
+  d'émission qui fonctionne.
+
+## Crédits
+
+La base est [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+([v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0),
+[article](https://www.espboards.dev/blog/benq-screenbar-halo-home-assistant/)).
+Son code radio S3 s'appuie sur esp-sdr, esp-sdr-zephyr, halo-esp32s3,
+halo-nrf52840 et benq-screenbar-halo-matter ; leurs rôles sont dans
+[CREDITS.md](CREDITS.md). Le correctif répond à
+l'[issue #1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1) du
+projet d'origine.
+
+## Licence
+
+GPL-3.0-only (voir [LICENSE](LICENSE)), comme l'original. Les fichiers
+modifiés depuis la v1.0.0 l'indiquent, avec la date. Exception : les schémas
+de câblage de `docs/img`, (c) espboards.dev, CC BY-NC 4.0 (voir
+[docs/img/README.md](docs/img/README.md)). Les nouveaux documents ne les
+utilisent pas.

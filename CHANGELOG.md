@@ -1,0 +1,128 @@
+# Changelog
+
+Changes in halo-bridge-mqtt since
+[ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
+(2026-11-14). Commit hashes refer to this repository's history.
+
+## mqtt-v1.0.0 (2026-12-28)
+
+### S3 firmware: zone, brightness and temperature changes now show on the lamp
+
+Fixes [ESPBoards/screenbar-halo-bridge#1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1).
+With v1.0.0 most commands were ACKed but not shown on the lamp. On the bench,
+2 of 8 zone steps worked, and those were the two "all off" steps. The lamp only
+shows a new state once another frame follows it; only the power bit acts on a
+single frame. See [docs/protocol.md](docs/protocol.md).
+
+- **Send like the remote** (e3ebd01, 2026-12-27). When nothing went out for 3 s, two
+  `FF 00` wake-ups 100 ms apart, then every state 3 times, 100 ms apart, each
+  copy with a new PID and its own ACK. The state counts as shown once two
+  copies are ACKed. A remote frame that changes the lamp cancels the copies
+  still to come. Files: `lib/link/include/halo_link.h`,
+  `lib/link/src/halo_link.c`, `s3/components/radio/src/radio.c`.
+- **ACKs with data** (e3ebd01, 2026-12-27). The lamp's ACKs often carry 2 bytes;
+  `halo_esb_is_ack()` now accepts them as well as empty ones, so they no longer
+  count as missing. Files: `lib/lamp/include/halo_esb.h`,
+  `lib/lamp/src/halo_esb.c`.
+- **Sniffer build** (e3ebd01, 2026-12-27). `CONFIG_HALO_SNIFF`, off by default and
+  layered with `s3/sdkconfig.sniff`: the radio listens from boot and prints
+  every frame heard or sent on the S3's USB console. Files:
+  `s3/components/radio/src/sniff.c`, `sniff.h`, `CMakeLists.txt`,
+  `s3/main/Kconfig.projbuild`, `s3/sdkconfig.sniff`, and
+  `listener_block_us()` in `s3/components/listener/`.
+- **Ask the lamp what it shows** (ea97f18, 2026-12-27). After boot, after a command the
+  lamp didn't answer, and when the C3 sends its config again, the S3 asks the
+  way the remote does (`FE 00`, `FF 00`, `FD 00`, `FF 00`) and reads the
+  answers in the lamp's ACKs. If something is still unknown, it asks again
+  30 s later, the wait doubling up to 10 minutes. It also learns from the
+  lamp's answers to the remote's own questions. Before, after a restart the
+  bridge knew nothing about the lamp until the next command or a turn of the
+  remote. Files: `lib/link/`, `s3/components/radio/src/radio.c`.
+- **Learned state reported as a sync** (ea97f18, 2026-12-27). The S3 sends what it learned
+  as a STATE with event SYNC, so the C3 and the serial protocol are unchanged.
+  File: `s3/components/bridge/src/bridge.c`.
+- **Turning on with other lights, without a flash** (b3d71ba, 2026-12-27).
+  The power bit acts at once, with the lights the lamp remembers: off with both
+  lights, then "back on", lit both and dropped the front about 100 ms later.
+  When the lamp is off and must come on with other lights, the S3 now first
+  sends an off frame carrying the new lights, with its copies, then the frame
+  that turns it on. That adds about 0.3 s, on those changes only. On the
+  lamp, the same sequence now lights the back only. `test_on_with_other_lights`
+  fails without the change. Files: `lib/link/src/halo_link.c`,
+  `test/test_link.c`.
+- **Tests** (e3ebd01, ea97f18). `test/test_esb.c` covers ACKs with data.
+  `test/test_link.c` covers copies, wake-ups and asking the lamp, and adds a
+  soak against a lamp model that only applies a state on the next frame.
+- **Modification notices** (e51e12c, 2026-12-27). Each firmware file changed since v1.0.0
+  says so, with the date. The note shares the SPDX line, so no line number
+  moves and the image is the same byte for byte.
+
+### C3: MQTT and a web page (`mqtt/`, 845d065, 2026-12-27)
+
+A new ESPHome configuration, `mqtt/halo-mqtt.yaml`, built on v1.0.0's
+`halo_bridge` component, for MQTT clients such as Loxone instead of the Home
+Assistant API. The upstream configuration `esphome/halo-bridge.yaml` is
+unchanged.
+
+- **`halo_mqtt`**: commands on `front/set`, `back/set`, `brightness/set` and
+  `temperature/set`, retained states on the matching `/state` topics, plus
+  `available`, `radio`, `radio/status`, `rssi` and `pair`, all under one
+  prefix (`benq/halo` by default).
+- **`halo_web`**: a page on port 80 with HTTP Digest authentication.
+  - Starts as `admin`/`admin`; commands stay blocked until a new password is
+    set.
+  - Tabs: Control, Test (a guided test), Bridge (status), Log, and Settings
+    (pairing with instructions; MQTT broker, port, user, password and
+    prefix; the page password; the language).
+  - French by default, English on request; the choice is kept in the
+    browser.
+  - A forgotten password: build with `reset_password: true` to bring back
+    `admin`/`admin`, then remove it and flash again.
+- **`halo_levels`**: the states echo the colour temperature or brightness
+  that was sent (3400 K stays 3400, not 3401). After a change with the
+  remote, they show the roundest value in the lamp's step, which sent back
+  as a command leaves the lamp where it is.
+- **`halo_bridge`**: a copy of v1.0.0's component, changed to work with
+  `halo_mqtt` and `halo_levels`.
+- **`mqtt/tests/check.sh`**: level round trips for every percent and
+  kelvin, the page's API, the MQTT rules, and an English translation for every
+  message the API can send.
+- `mqtt/secrets.example.yaml` holds placeholders only; `mqtt/secrets.yaml`
+  is ignored by git.
+- **Page texts** (8a3a0ef, 2026-12-28).
+  - The note under the lamp now says where the state comes from: what the
+    bridge sent or heard, and what the lamp answered.
+  - The guided test says "Copy the report, for example for an issue."
+  - The MQTT settings error, "Impossible d'enregistrer les réglages MQTT",
+    has an English text ("Couldn't save the MQTT settings").
+  - `check.sh` now also reads the messages `halo_mqtt` returns, so a new
+    message without an English text fails the tests.
+
+### Documentation and repository
+
+- English and French READMEs; `docs/` (installation, wiring, pairing, web
+  page, MQTT (with a Loxone section), API, protocol, troubleshooting, development,
+  screenshots); this changelog, `CREDITS.md`, `CONTRIBUTING.md`, `SECURITY.md`
+  and issue templates.
+- **CI** (`.github/workflows/test.yml`). On top of upstream's host tests and
+  Home Assistant C3 build, it runs:
+  - `mqtt/tests/check.sh`, and
+    `make check-copies ESPHOME_DIR=mqtt/components/halo_bridge`;
+  - the `mqtt/` C3 build with ESPHome 2026.9.1 and the example secrets;
+  - the S3 build, normal and sniffer, at the pinned ESP-IDF commit.
+
+  No binaries are published.
+- Upstream's README (main at de2406e) is kept as [README.upstream.md](README.upstream.md).
+- `.gitignore`: `mqtt/secrets.yaml`, `mqtt/.esphome/` and `*.bin`.
+
+### Not merged from upstream
+
+`upstream/main` has two commits after v1.0.0. Both change documentation and
+comments only, and neither touches the fix:
+
+- 67deba5 (2026-11-15): credits, ring mode documented upstream too, author
+  of the PHY warning.
+- de2406e (2026-12-12): README, lamps paired to the same remote are switched
+  together.
+
+README.upstream.md is taken from `upstream/main`, so it includes both.

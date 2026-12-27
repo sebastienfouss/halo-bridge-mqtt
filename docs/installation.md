@@ -1,0 +1,249 @@
+# Installation
+
+Build both boards from source, flash them, then set the bridge up from its web
+page. Wire the boards first: see [wiring](wiring.md).
+
+The S3 must be built here: its fix is not in the ESPBoards v1.0.0 image, and
+this repository publishes no binaries.
+
+## What was tested
+
+Everything on this page ran on one machine:
+
+| Item | Version |
+|---|---|
+| System | macOS 26.5.2 (25F84), Apple silicon (arm64) |
+| ESP-IDF | commit `25fe69f946311abdaf9ad56591f25fedbc20ac98` (master, `v6.1-dev-6376`) |
+| Python for ESP-IDF | 3.12.14 (Homebrew `python@3.12`) |
+| ESP-IDF tools | `xtensa-esp-elf-gcc` 16.1.0 (`esp-16.1.0_20260609`), cmake 4.0.3, ninja 1.12.1 |
+| ESPHome | 2026.9.1, in a virtualenv with Python 3.12.14 |
+| esptool used to flash the S3 | 5.3.1, which ESPHome 2026.9.1 pins and installs |
+
+Not tested: Linux and Windows. The CI builds both firmwares on Ubuntu, but
+nobody has flashed a board from Linux or Windows.
+
+## 1. Get the code
+
+```sh
+git clone https://github.com/OWNER/halo-bridge-mqtt
+cd halo-bridge-mqtt
+```
+
+Run the later blocks from the repository root unless they say otherwise.
+
+## 2. The S3 (radio)
+
+### Why one exact ESP-IDF commit
+
+The radio code (`s3/components/phy_s3/src/phy_s3.c`) calls private PHY
+functions such as `force_tx_gain`, `set_chanfreq` and `set_rf_freq_offset`,
+and wraps two more at link time (`chip_v7_set_chan_ana`,
+`set_rx_gain_cal_dc`). They are not a public API. `s3/sdkconfig.defaults`
+turns on `CONFIG_ESP_PHY_ENABLE_CERT_TEST` and `CONFIG_ESP_PHY_DEBUG`,
+because those calls only exist with these options. The upstream README warns
+that the functions only exist in this build and that another version can fail
+silently. We built with no other version.
+
+### Install ESP-IDF at that commit
+
+Use a shell without the ESPHome virtualenv active. We ran this with
+Homebrew's Python 3.12 first in `PATH`:
+
+```sh
+mkdir -p ~/esp/esp-idf-halo
+cd ~/esp/esp-idf-halo
+git init -q
+git remote add origin https://github.com/espressif/esp-idf
+git fetch --depth 1 origin 25fe69f946311abdaf9ad56591f25fedbc20ac98
+git checkout -q FETCH_HEAD
+git submodule update --init --recursive --depth 1 --jobs 8
+./install.sh esp32s3
+python3 tools/idf_tools.py install cmake ninja
+. ./export.sh
+```
+
+This fetches only that commit, not the whole history. `install.sh esp32s3`
+did not install cmake or ninja, so the first build failed until the
+`idf_tools.py` line added them. A full `git clone` followed by
+`git checkout 25fe69f946311abdaf9ad56591f25fedbc20ac98` and
+`git submodule update --init --recursive` should give the same tree; we did
+not try it.
+
+Without the tags, ESP-IDF calls itself `v6.2.0` (from its version header)
+instead of `v6.1-dev-6376`. Only the version text in the image changes.
+
+On Windows, ESP-IDF uses `install.bat esp32s3` and `export.bat` instead (not
+tested).
+
+### Build
+
+In the shell where `export.sh` ran, from the repository root:
+
+```sh
+(cd s3 && idf.py build)
+```
+
+Our build had no compiler warnings. The app is about 660 KB
+(`s3/build/halo_bridge_s3.bin`), with 36 % of its partition free.
+
+### Flash
+
+Plug in **only** the S3's USB cable. Each board powers both, so never
+connect the two cables at the same time.
+
+```sh
+(cd s3/build && esptool --chip esp32s3 -p PORT --before usb-reset write-flash @flash_args)
+```
+
+This writes the bootloader (0x0), the partition table (0x8000) and the app
+(0x10000), checks each hash, and restarts the S3. It does not touch the NVS.
+`--before usb-reset` resets the S3 into its bootloader over USB. It also works
+when the C3 is soldered to it, where the normal reset fails (upstream README).
+We always flashed this way; `idf.py flash` was not tried.
+
+**Finding `PORT`.** On macOS, with only the S3 plugged in:
+
+```sh
+ls /dev/cu.usbmodem*
+```
+
+One port appears. Linux uses `/dev/ttyACM…` and Windows `COM…` (upstream
+README; not tested).
+
+**Bootloader mode.** We never needed the buttons. If esptool still can't
+connect, hold the S3's BOOT button while you plug in the cable: that starts
+the chip's standard download mode.
+
+## 3. The C3 (Wi-Fi, MQTT, web page)
+
+Open a **new** shell, where ESP-IDF's `export.sh` has not run. Otherwise,
+says the upstream README, ESPHome picks up the wrong IDF. We always ran
+ESPHome with `IDF_PATH` unset.
+
+```sh
+python3.12 -m venv ~/.venv-esphome
+. ~/.venv-esphome/bin/activate
+pip install esphome==2026.9.1
+```
+
+This also installs esptool 5.3.1, used above for the S3. Our virtualenv already
+existed, so these three lines were not run from scratch. Then:
+
+```sh
+cd mqtt
+cp secrets.example.yaml secrets.yaml   # then fill it in
+esphome config halo-mqtt.yaml
+esphome compile halo-mqtt.yaml
+```
+
+`secrets.yaml` holds `wifi_ssid`, `wifi_password`, `mqtt_broker`,
+`mqtt_username`, `mqtt_password` and `ota_password`. Git ignores it.
+
+With the example values, `esphome config` reports the configuration valid,
+with three warnings:
+- GPIO8 is a strapping pin: it is the UART TX pin, and it worked in our tests.
+- Two notes about how ESPHome redacts the fields named `password` and
+  `reset_password` in its output. They don't affect the build.
+
+`esphome compile` built without warnings: RAM 33.4 %, flash 53.7 %. The first
+compile downloads ESPHome's own ESP-IDF, 2.8 GB on our Mac (in
+`~/Library/Caches/esphome`).
+
+**First flash, over USB.** Plug in only the C3's cable:
+
+```sh
+esphome run halo-mqtt.yaml --device PORT
+```
+
+Not tested: our C3 already ran ESPHome, so we only updated it over the air.
+The port shows up the same way as the S3's.
+
+**Updates, over Wi-Fi (OTA).** First close every tab open on the bridge's
+page, on every browser and the phone, and wait about 30 s. With tabs open,
+the C3 can run out of network sockets and refuse the upload (see
+[troubleshooting](troubleshooting.md#page-or-ota-refused-while-ping-and-mqtt-work)).
+This is what we used:
+
+```sh
+esphome compile halo-mqtt.yaml
+esphome upload halo-mqtt.yaml --device 192.0.2.20
+```
+
+`192.0.2.20` stands for the C3's IP address, which you can find in your
+router. The upload goes to port 3232 and needs the `ota_password` the C3 was
+built with. It took between 11.5 s and 198 s, depending on the Wi-Fi signal.
+The C3 then restarts; MQTT was back less than half a minute later.
+
+## 4. First start
+
+1. Power the bridge with one USB cable, on either board.
+2. Open `http://<C3 address>/`. ESPHome also announces the C3 over mDNS as
+   `halo-bridge.local` (not tested).
+3. Log in with `admin` / `admin`. The page then asks for a new password:
+   8 to 64 characters, no accents, other than `admin`. Until you change it, the page's
+   commands answer `403`. MQTT works either way.
+4. **Settings → Pairing**: press Pair, then turn the remote's dial several
+   notches within 30 seconds (see [pairing](pairing.md)).
+5. **Settings → MQTT client**: broker, port, user, password and topic prefix
+   (default `benq/halo`). Saving restarts the bridge, which is offline for
+   about fifteen seconds. *Firmware values* goes back to the values in
+   `halo-mqtt.yaml`. Topics: [MQTT](mqtt.md).
+6. **Settings → Language**: Français (the default) or English. Each browser
+   keeps its own choice.
+
+The page is described in [web page](web-ui.md).
+
+## 5. Forgotten page password
+
+In `halo-mqtt.yaml`:
+
+```yaml
+halo_web:
+  page: web/index.html
+  reset_password: true
+```
+
+1. Flash the C3 with that line. OTA works: it needs `ota_password`, not the
+   page password.
+2. Remove the line, or set it to `false`, and flash again. While it is
+   `true`, every restart brings the password back to `admin`.
+3. Log in with `admin` / `admin` and choose a new password.
+
+This follows the code (`load_password_()` in
+`mqtt/components/halo_web/halo_web.cpp`); it was not tried on a board.
+
+## 6. Problems we actually hit
+
+- **`idf.py build` fails because cmake is missing.** `install.sh esp32s3`
+  doesn't install it. Fix: `python3 tools/idf_tools.py install cmake ninja`
+  in the ESP-IDF folder, then `. ./export.sh` again.
+- **ESP-IDF reports `v6.2.0`.** This is expected with a fetch that has no
+  tags (see above).
+- **A slow OTA (198 s)** with a weak signal; the same upload took 11.5 s
+  later.
+- **The C3 dropping off the MQTT broker** every 20 to 40 s with a weak
+  signal. See [troubleshooting](troubleshooting.md#commands-sometimes-get-lost).
+
+## 7. Going back
+
+**The S3, to ESPBoards v1.0.0.** Download
+`screenbar-halo-bridge-s3-v1.0.0.bin` from the
+[v1.0.0 release](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0),
+then, with only the S3 plugged in:
+
+```sh
+esptool --chip esp32s3 -p PORT --before usb-reset write-flash 0x0 screenbar-halo-bridge-s3-v1.0.0.bin
+```
+
+This is upstream's command. That merged image also covers the NVS. We did not
+run it: we only checked, read-only with `esptool verify-flash`, that the S3
+matched v1.0.0's bootloader, partition table and app before our first flash.
+The C3 and the S3 speak the same serial protocol in both versions (`lib/wire`
+has not changed since v1.0.0). An earlier version of this repository's C3
+firmware ran against the v1.0.0 S3 during our diagnosis, with the zone-change
+bug this fork fixes.
+
+**The C3, to upstream's Home Assistant firmware.** Check out the `v1.0.0` tag
+of [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+and follow its README (`esphome/halo-bridge.yaml`, which needs its own
+`secrets.yaml` with an API key). Not tested here.

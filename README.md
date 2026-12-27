@@ -1,250 +1,233 @@
-# ScreenBar Halo bridge
+# Halo Bridge MQTT
 
-[![test](https://github.com/ESPBoards/screenbar-halo-bridge/actions/workflows/test.yml/badge.svg)](https://github.com/ESPBoards/screenbar-halo-bridge/actions/workflows/test.yml)
+**English** · [Français](README.fr.md)
 
-Home Assistant control for the first-generation BenQ ScreenBar Halo, with its
-own remote still working.
+MQTT and a web page for the first-generation BenQ ScreenBar Halo, with its own
+remote still working. Any MQTT client can drive it: Loxone, Node-RED, Home
+Assistant through MQTT, or a script.
 
-**Home Assistant** ⇄ Wi-Fi ⇄ **ESP32-C3** (ESPHome) ⇄ UART ⇄ **ESP32-S3** ⇄ 2405 MHz ⇄ **lamp** and its remote
+**MQTT client** ⇄ broker ⇄ Wi-Fi ⇄ **ESP32-C3** (ESPHome) ⇄ UART ⇄ **ESP32-S3** ⇄ 2405 MHz ⇄ **lamp** and its remote
 
-**Full write-up** with wiring diagrams and setup in Home Assistant:
-[BenQ ScreenBar Halo in Home Assistant](https://www.espboards.dev/blog/benq-screenbar-halo-home-assistant/)
-on espboards.dev.
+Based on [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+v1.0.0, which drives the lamp from Home Assistant. This fork keeps its S3
+radio and C3 bridge, makes the S3 send state frames the way the remote does,
+and adds MQTT and a web page on the C3. The original README is kept as
+[README.upstream.md](README.upstream.md).
 
-Unofficial; not affiliated with or endorsed by BenQ (see
-[Disclaimer](#disclaimer)). Built and tested with the Halo 1 only.
+Unofficial: not affiliated with or endorsed by BenQ or ESPBoards (see
+[Disclaimer](#disclaimer)). Built and tested with one Halo 1, one remote and
+one bridge.
 
-<img src="docs/img/halo-setup.jpg" alt="The Halo's Front light in Home Assistant, the bridge on the monitor and the Halo remote on the desk" width="640">
+<img src="docs/screenshots/control-en.png" alt="The Control tab of the bridge's web page, in demo mode" width="320"> <img src="docs/screenshots/settings-en.png" alt="The Settings tab: pairing, MQTT client, password and language" width="320">
 
-## What you get in Home Assistant
+## What you get
 
-- **Front** and **Back** lights, each on/off on its own. The lamp has one
-  brightness and one colour temperature, so the two lights share them.
-- **Radio status** (ready, pairing, lamp didn't answer, ...) and **Radio online**.
-- **Pair remote**: learns your lamp's address from its remote.
-- Changes made with the remote show up in Home Assistant within a second.
+- **Front** and **back** zones, each on or off, plus brightness (1–100 %)
+  and colour temperature (2700–6500 K), over MQTT. The two zones share one
+  brightness and one colour temperature, as on the lamp.
+- **States** as the bridge knows them, retained: what it sent or heard from
+  the remote, and what the lamp answered. After a power cut the bridge asks
+  the lamp, so the first state it publishes is the real one.
+- **A web page** on the C3: control, a guided 10-step test, the bridge's
+  status, and settings (pairing, MQTT client and topic prefix, page
+  password), in French or English. Digest authentication, with `admin` /
+  `admin` until you set your own password.
+- **The remote keeps working**, and its changes show up on MQTT.
+
+## Differences from ESPBoards v1.0.0
+
+| | ESPBoards v1.0.0 | This project |
+|---|---|---|
+| Integration | Home Assistant API (ESPHome) | MQTT, any broker and client |
+| Settings | in the YAML, then reflash | broker, port, user, password, topic prefix and page password from the web page |
+| Web page | none | control, guided test, status, settings, French and English |
+| Pairing | Home Assistant button | page button or the `pair` topic |
+| Sending a state (S3) | one frame | like the remote: two wake-ups after a rest, then 3 copies 100 ms apart, each with a new PID |
+| Zone, brightness and colour changes, on our lamp | 2 of 8 zone steps applied (only the two "off" ones) | 8 of 8, plus brightness and colour temperature; the guided test 10 of 10 |
+| Turning on with other zones | — | the zones are set while the lamp is still off, so the old ones don't flash |
+| After a power cut | state unknown until the next command or a turn of the remote | the S3 asks the lamp; the real state is published at boot |
+| Levels sent back | — | a state echoes the brightness or colour temperature that was sent (3400 stays 3400) |
+| Tests and CI | host tests, C3 build | also the C3 component tests, the MQTT C3 build, and the S3 build at the pinned ESP-IDF commit |
+
+The S3 changes, and the captures of the remote that led to them, are in
+[docs/protocol.md](docs/protocol.md) and the [CHANGELOG](CHANGELOG.md).
 
 ## Hardware
 
-- [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/) (the radio)
-- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) (ESPHome)
-- A USB-C cable, and the lamp's remote for pairing
+- [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/): the radio.
+- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/): Wi-Fi, MQTT and the web page.
+- 4 wires and one USB-C cable. Either board powers both.
+- A BenQ ScreenBar Halo (first generation) and its remote.
 
-| C3 | | S3 |
+A C3 with an external antenna was not tested: see
+[wiring](docs/wiring.md#a-c3-with-an-external-antenna-not-tested).
+
+## Wiring
+
+| ESP32-C3 | | ESP32-S3 |
 |---|:---:|---|
-| GPIO8 (TX) | → | GPIO2 (RX) |
-| GPIO7 (RX) | ← | GPIO1 (TX) |
 | 5V | — | 5V |
 | GND | — | GND |
+| GPIO8 (TX) | → | GPIO2 (RX) |
+| GPIO7 (RX) | ← | GPIO1 (TX) |
 
-<img src="docs/img/halo-bridge-breadboard.svg" alt="C3 and S3 Super Mini on a breadboard with the four wires" width="640">
+The link runs at 115200 baud. Plug in **one USB cable at a time**: each
+board powers the other through the 5V wire. Diagram and details:
+[docs/wiring.md](docs/wiring.md).
 
-Plug in one USB cable at a time: either board powers both. C3 GPIO8 also
-drives its blue LED, so it flickers with serial traffic.
+## Quick start
 
-<details>
-<summary><b>Solder the two boards into one stack</b></summary>
+Tested on macOS (Apple silicon) only; Linux and Windows were not tried. The
+full steps, versions and pitfalls are in [docs/installation.md](docs/installation.md).
 
-- Both boards face up, USB ends together; the four pins sit in the same edge slots.
-- S3 on top: it only reflashes over USB, so its port stays reachable, and its
-  antenna stays clear.
-- Flash the C3 first; it updates over Wi-Fi after that.
-- Solder only the four pins and leave the rest empty.
-- Leave more than 3.3 mm between the boards (the C3's USB-C socket), with
-  Kapton tape under the S3: its back has bare pads.
-
-<img src="docs/img/halo-bridge-stack.svg" alt="S3 Super Mini stacked on a C3 Super Mini, joined by four pins" width="49%"> <img src="docs/img/halo-bridge-stack-side.svg" alt="Side view of the stack, showing the gap between the boards" width="49%">
-
-<img src="docs/img/halo-stack-photo.jpg" alt="The soldered stack" width="640">
-
-</details>
-
-No reset wire is needed: the S3 restarts itself if it hangs.
-
-## Prerequisites
-
-- **esptool** to flash the S3: `pip install esptool`.
-- **ESPHome** for the C3 (tested with 2026.9).
-- This repository, at the same release as the S3 image:
-  `git clone --branch v1.0.0 https://github.com/ESPBoards/screenbar-halo-bridge`
-
-## Build and flash
-
-Run each block from the repository root.
-
-1. **The S3**: download `screenbar-halo-bridge-s3-v1.0.0.bin` from the
-   [v1.0.0 release](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
-   and flash it over the S3's USB port:
+1. **Get the code.**
 
    ```sh
-   esptool --chip esp32s3 -p PORT --before usb-reset write-flash 0x0 screenbar-halo-bridge-s3-v1.0.0.bin
+   git clone https://github.com/OWNER/halo-bridge-mqtt
+   cd halo-bridge-mqtt
    ```
 
-   `PORT` is the S3's serial port: `/dev/cu.usbmodem…` on macOS,
-   `/dev/ttyACM…` on Linux, `COM…` on Windows. `--before usb-reset` also
-   works with the C3 soldered on, where the normal reset into the bootloader
-   fails.
-
-   <details>
-   <summary><b>Build the S3 from source instead</b></summary>
-
-   You need **ESP-IDF at exactly commit `25fe69f946`** (master,
-   `v6.1-dev-6376`). The radio code calls private PHY functions that only
-   exist in this build; another version can fail silently.
+2. **The S3** needs ESP-IDF at commit
+   `25fe69f946311abdaf9ad56591f25fedbc20ac98`: its radio uses private PHY
+   functions, which change between ESP-IDF versions
+   ([why](docs/installation.md#why-one-exact-esp-idf-commit)). Once that
+   ESP-IDF is installed and its `export.sh` has run, plug in only the S3:
 
    ```sh
-   git clone https://github.com/espressif/esp-idf ~/esp/esp-idf-halo
-   cd ~/esp/esp-idf-halo
-   git checkout 25fe69f946311abdaf9ad56591f25fedbc20ac98
-   git submodule update --init --recursive
-   ./install.sh esp32s3
-   . ./export.sh
-   ```
-
-   On Windows, run `install.bat esp32s3` and `export.bat` instead. Then, in
-   that shell, from the repository root:
-
-   ```sh
-   (cd s3 && idf.py build flash)
-   ```
-
-   With the C3 soldered on, flash with the USB reset instead:
-
-   ```sh
+   (cd s3 && idf.py build)
+   ls /dev/cu.usbmodem*        # the S3's port
    (cd s3/build && esptool --chip esp32s3 -p PORT --before usb-reset write-flash @flash_args)
    ```
 
-   The S3 talks to the C3 on UART1, TX GPIO1 and RX GPIO2 at 115200 baud;
-   other pins can be set under Halo bridge in `(cd s3 && idf.py menuconfig)`.
+   The ESPBoards v1.0.0 image doesn't have the fix: build the S3 from this
+   repository.
 
-   </details>
-
-2. **The C3**, from the same release as the S3 (a mismatch shows "radio
-   firmware mismatch"): copy `esphome/secrets.example.yaml` to
-   `esphome/secrets.yaml` and fill it in (`openssl rand -base64 32` makes an
-   API key). The first flash goes over USB, later ones over Wi-Fi. If you
-   built the S3 from source, use a shell where `export.sh` hasn't run, or
-   ESPHome picks up the wrong IDF.
+3. **The C3** builds with ESPHome 2026.9.1 (`pip install esphome==2026.9.1`).
+   Use a new shell, where ESP-IDF's `export.sh` hasn't run, and plug in only
+   the C3:
 
    ```sh
-   (cd esphome && esphome run halo-bridge.yaml)
+   cd mqtt
+   cp secrets.example.yaml secrets.yaml   # Wi-Fi, MQTT broker, OTA password
+   esphome config halo-mqtt.yaml
+   esphome run halo-mqtt.yaml --device PORT
    ```
 
-   Using Home Assistant's ESPHome add-on? Copy the YAML there, switch
-   `external_components` to the commented GitHub source (pinned to the same
-   release), and add the keys from `secrets.example.yaml` to its secrets.
+   Later updates go over Wi-Fi: `esphome upload halo-mqtt.yaml --device <C3 address>`,
+   with every tab of the page closed.
 
-3. **Pair**: Home Assistant finds the new ESPHome device by itself; add it and
-   paste the `api_key` from your `secrets.yaml` when asked. Then press
-   **Pair remote** and turn the remote's dial. The C3 learns the lamp's
-   address and keeps it.
+4. **First start.** Open `http://<C3 address>/`, log in with `admin` /
+   `admin` and choose a new password. Then, in **Settings**: pair the remote
+   ([pairing](docs/pairing.md)), check the MQTT client and the topic prefix
+   (`benq/halo` by default), and pick the language.
 
-## Options
+## MQTT
 
-All under `halo_bridge:` in the C3's YAML:
+Topics sit under the prefix (`benq/halo` by default). Publish commands
+**without retain**.
 
-| Option | Default | What it does |
-|---|---|---|
-| `address` | | Lamp address to start with, in hex (`0x1A2B3C4D`). A paired address overrides it. |
-| `listen` | `true` | `false` saves about 0.2 W, but Home Assistant then misses changes made with the remote. |
-| `gain`, `retry_gain` | `4`, `6` | Transmit power, 0-10, for the first tries and for retries. Raise them if the lamp is far from the bridge. |
-| `max_attempts` | `5` | Tries per command, 1-10, before "lamp didn't answer". |
-| `reset_pin` | | A C3 GPIO wired to the S3's EN pin, on boards that have one. |
-| `status`, `online`, `pair` | | The Radio status, Radio online and Pair remote entities; leave one out to drop it. |
+| Command | Payload | State | Payload |
+|---|---|---|---|
+| `front/set` | `0` or `1` | `front/state` | `1`, `0`, or `-1` unknown |
+| `back/set` | `0` or `1` | `back/state` | `1`, `0`, or `-1` unknown |
+| `brightness/set` | `0`–`100` (`0` turns the lamp off) | `brightness/state` | `1`–`100`, `0` off, or `-1` unknown |
+| `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, or `-1` unknown |
+| `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | the bridge's status |
 
-Each light (`platform: halo_bridge` under `light:`) takes `zone: front` or
-`zone: back`, one light per zone.
+**Never send a state back to a `/set` topic.** A rule that copies
+`front/state` to `front/set` turns the bridge's own reports into commands. In
+our tests, such an automation switched the lamp off on its own. All the rules
+(retain, QoS, ignored commands, status texts) are in
+[docs/mqtt.md](docs/mqtt.md).
 
-## Limitations
+## Loxone
 
-- **The remote only picks up Home Assistant's changes after it sleeps and
-  wakes.** Until then its dial continues from the old value.
-- **After both boards restart** (a power cut, say), Home Assistant shows the
-  lights off even if the lamp is still lit: the bridge keeps nothing about the
-  lamp across a restart. The next command or a turn of the remote fixes it.
-- One lamp per bridge.
-- Some cheap C3 boards can't join Wi-Fi at full power; the example config
-  lowers it to 8.5 dB.
+Loxone talks MQTT through a broker: send the commands from virtual outputs,
+read the states into virtual inputs, and filter out `-1` (unknown). The
+[Loxone section](docs/mqtt.md#loxone) is generic: no Miniserver
+configuration was tested while writing it.
+
+## Web page
+
+Five tabs: **Control**, **Test** (the guided 10-step test, with a report to
+copy), **Bridge** (paired lamp, radio, MQTT, Wi-Fi signal, uptime), **Log** and
+**Settings**. French by default, English in Settings, kept per browser. A
+demo mode (`?demo`) runs without a bridge. Details and the HTTP API are in
+[docs/web-ui.md](docs/web-ui.md) and [docs/api.md](docs/api.md).
+
+The page and MQTT are not encrypted: keep the bridge on your home network and
+change the default password. See [SECURITY.md](SECURITY.md).
+
+## Limits
+
+- One lamp per bridge. From the original project: lamps paired to the same
+  remote count as one, and the bridge switches them together.
+- The C3 has 10 network sockets. A few open tabs of the page can use them up.
+  The page and OTA updates are then refused, while MQTT keeps working: close
+  the tabs and wait about 30 s
+  ([troubleshooting](docs/troubleshooting.md#page-or-ota-refused-while-ping-and-mqtt-work)).
+- A lamp without power answers nothing. The states stay `-1`, and the bridge
+  asks again after 30 s, then less and less often, at most every 10 minutes.
+- From the original project, not re-tested here: the remote's dial goes on
+  from its own last value until the remote sleeps and wakes.
+- Not tested: a C3 with an external antenna, Linux and Windows, several lamps,
+  running for days, and the Home Assistant configuration
+  (`esphome/halo-bridge.yaml`) with the new S3.
+
+## Sources
+
+| Path | What it holds |
+|---|---|
+| `s3/` | The S3 radio firmware (ESP-IDF). The sending fix is in `s3/components/radio`. |
+| `lib/` | C code shared by the S3, the C3 and the host tests: the lamp's payloads (`lamp`), sending and asking (`link`), the modem (`modem`), and the C3–S3 serial format (`wire`). |
+| `mqtt/halo-mqtt.yaml` | The C3 configuration (ESPHome). |
+| `mqtt/components/halo_bridge` | The C3's side of the S3 link and the lamp state, from v1.0.0, plus `halo_levels`: a state echoes the level that was sent. |
+| `mqtt/components/halo_mqtt` | The MQTT topics, the client settings and the prefix. |
+| `mqtt/components/halo_web` | The web page's server, its HTTP API and its password. |
+| `mqtt/web/index.html` | The web page, built into the C3 firmware. |
+| `mqtt/tests` | Tests of the C3 components (`check.sh`). |
+| `esphome/` | The original Home Assistant configuration for the C3, unchanged. |
+| `test/`, `tools/` | Host tests (with the new lamp simulator cases) and tools. |
+
+## Documentation
+
+[Installation](docs/installation.md) · [Wiring](docs/wiring.md) ·
+[Pairing](docs/pairing.md) · [Web page](docs/web-ui.md) ·
+[MQTT](docs/mqtt.md) · [HTTP API](docs/api.md) ·
+[Protocol](docs/protocol.md) · [Troubleshooting](docs/troubleshooting.md) ·
+[Development](docs/development.md) · [Changelog](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Credits](CREDITS.md)
 
 ## Disclaimer
 
-- Unofficial: not affiliated with, endorsed or supported by BenQ. BenQ and
-  ScreenBar are trademarks of BenQ Corporation, named here only to say what
-  this works with.
+- Unofficial: not affiliated with, endorsed or supported by BenQ or
+  ESPBoards. BenQ and ScreenBar are trademarks of BenQ Corporation, named
+  here only to say what this works with.
 - Nothing on the lamp is opened or changed, and this repository contains no
   BenQ code or firmware. The radio protocol was worked out from the traffic
   between a lamp and its own remote, and from the projects in
-  [Credits](#credits). The link isn't encrypted, so nothing is bypassed.
+  [Credits](CREDITS.md). The link isn't encrypted, so nothing is bypassed.
 - Use at your own risk; there is no warranty (see [LICENSE](LICENSE)).
 - The S3 drives its radio through private, undocumented PHY functions. The
-  esp-sdr authors warn this "may permanently alter the radio's analog
-  characteristics", and it means the module's radio certification may not
-  cover this use. Follow your local radio rules, and use the lowest transmit
-  power that works.
-
-## Development
-
-<details>
-<summary><b>Repository layout</b></summary>
-
-**`lib/`**: pure C with no ESP-IDF, tested on a PC; each folder is also an ESP-IDF component.
-
-| Folder | What it does |
-|---|---|
-| `lib/lamp` | The lamp's air frames (ESB codec), payload bits, lamp state types |
-| `lib/modem` | GFSK modulator, FM demodulator, frame detector, listener pipeline |
-| `lib/link` | Lamp link layer: target vs known state, PID, retries |
-| `lib/wire` | The C3 ↔ S3 serial protocol (COBS + CRC), shared with the C3 |
-
-**`s3/`**: the ESP-IDF project for the S3.
-
-| Folder | What it does |
-|---|---|
-| `s3/main` | Startup: wires the radio to the C3 link |
-| `s3/components/phy_s3` | The radio hack: upstream-derived and frozen (`phy_s3.c`), plus our ring capture |
-| `s3/components/listener` | Gap-free ring capture on core 1, decoding on core 0 |
-| `s3/components/radio` | The radio task: link layer, sending, listening in between, deaf check |
-| `s3/components/bridge` | The serial link to the C3, heartbeat |
-
-**Everything else**
-
-| Folder | What it does |
-|---|---|
-| `esphome` | The C3 side: the `halo_bridge` external component and an example config. It keeps copies of the `lib/lamp` and `lib/wire` files it needs (`make sync`). |
-| `test` | Host tests for `lib/`, plus a simulated S3 radio channel |
-| `tools` | Dev only: stand-in for the C3, S3 bring-up bench, capture replay ([tools/README.md](tools/README.md)) |
-| `docs/img` | README pictures; the diagrams are CC BY-NC (see [its README](docs/img/README.md)) |
-
-</details>
-
-```sh
-make test          # host tests, and checks the C3's copies of lib/ files
-make sync          # after changing lib/lamp or lib/wire: refresh those copies
-make replay        # build the capture replay tool
-```
-
-The dev tools (a stand-in for the C3, the S3 bring-up bench and the capture
-replay) are in [tools/README.md](tools/README.md).
+  esp-sdr-zephyr and halo-esp32s3 authors warn this "may permanently alter the
+  radio's analog characteristics", and it means the module's radio
+  certification may not cover this use. Follow your local radio rules, and use
+  the lowest transmit power that works.
 
 ## Credits
 
-The S3 radio code stands on others' reverse engineering:
-
-- [ESPARGOS/esp-sdr](https://github.com/ESPARGOS/esp-sdr) (f86da81): radio
-  initialisation and tuning, DC calibration tracking, the reserved RF SRAM
-  layout and linker guards.
-- [cyber-murmel/esp-sdr-zephyr](https://github.com/cyber-murmel/esp-sdr-zephyr)
-  (v0.1.3): DAC register sequencing and SRAM bank playback.
-- [Junyi-99/halo-esp32s3](https://github.com/Junyi-99/halo-esp32s3) (121344e):
-  the ESP32-S3 extraction that `s3/components/phy_s3/src/phy_s3.c` follows,
-  and [Junyi-99/halo-nrf52840](https://github.com/Junyi-99/halo-nrf52840) for
-  the colour temperature range.
-- [Djoko-cli/benq-screenbar-halo-matter](https://github.com/Djoko-cli/benq-screenbar-halo-matter):
-  first documented the Halo 1 frame format. Only protocol facts are used,
-  checked against our own captures; no code or text is copied.
+The base is [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+([v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0),
+[write-up](https://www.espboards.dev/blog/benq-screenbar-halo-home-assistant/)).
+Its S3 radio code stands on esp-sdr, esp-sdr-zephyr, halo-esp32s3,
+halo-nrf52840 and benq-screenbar-halo-matter; their roles are in
+[CREDITS.md](CREDITS.md). The fix answers
+[issue #1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1)
+upstream.
 
 ## License
 
-GPL-3.0-only (see [LICENSE](LICENSE)). The S3 radio layer is adapted from the
-GPL-3.0 projects above. The exception is the wiring diagrams in `docs/img`:
-(c) espboards.dev, CC BY-NC 4.0 (see [docs/img/README.md](docs/img/README.md)).
+GPL-3.0-only (see [LICENSE](LICENSE)), like the original. Files changed since
+v1.0.0 say so, with the date. The exception is the wiring diagrams in
+`docs/img`: (c) espboards.dev, CC BY-NC 4.0 (see
+[docs/img/README.md](docs/img/README.md)). The new documents don't use them.
