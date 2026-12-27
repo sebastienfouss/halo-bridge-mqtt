@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121722">
+<title>Halo Bridge</title>
+<style>
+:root{--nuit:#121722;--surface:#1a2130;--relief:#242d40;--trait:#323d55;--texte:#eef2f9;--discret:#96a3bb;--ok:#6fd6a8;--ko:#ff8178;--att:#f2c46d;--lum:#ffd6aa}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--nuit);color:var(--texte);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 16px calc(92px + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0 12px}
+h1{font-size:1.3rem;font-weight:650;letter-spacing:-.015em}
+h2{font-size:1.1rem;font-weight:620;margin-bottom:6px}
+p{color:var(--discret)}
+.etat{display:flex;align-items:center;gap:8px;font-size:.88rem;text-align:right}
+.pt{width:9px;height:9px;border-radius:50%;background:var(--att);flex:none}
+.ok .pt{background:var(--ok)}.ko .pt{background:var(--ko)}
+.demo{background:var(--relief);color:var(--att);border-radius:10px;padding:8px 12px;font-size:.85rem;margin-bottom:10px}
+button{font:inherit;color:inherit;background:var(--relief);border:1px solid var(--trait);border-radius:14px;padding:13px 16px;cursor:pointer;min-height:48px}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--lum);outline-offset:2px}
+.principal{background:var(--lum);border-color:var(--lum);color:#1a1510;font-weight:650;width:100%}
+.scene{display:block;width:100%;height:auto;border-radius:22px;background:linear-gradient(#0d111a,#151b28);touch-action:manipulation}
+.scene .faisceau{transition:opacity .35s}
+.scene text{fill:var(--discret);font-size:13px}
+.scene .zone{cursor:pointer}
+.note{font-size:.8rem;color:var(--discret);padding:8px 4px 0}
+.zones{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.zones button{display:flex;flex-direction:column;align-items:flex-start;padding:14px 16px;border-radius:18px}
+.zones b{font-size:1.15rem;font-weight:620}
+.zones span{font-size:.85rem;color:var(--discret)}
+.zones button[aria-pressed=true]{border-color:var(--lum);box-shadow:inset 0 0 0 1px var(--lum),0 6px 28px -12px var(--lum)}
+.zones button[aria-pressed=true] span{color:var(--lum)}
+#off{width:100%;margin-top:10px;background:transparent}
+.reg{display:block;margin-top:22px}
+.reg div{display:flex;justify-content:space-between;align-items:baseline}
+.reg output{font-size:1.6rem;font-weight:300;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--piste,var(--relief))}
+input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:var(--piste,var(--relief))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--texte);border:4px solid var(--nuit);margin-top:-9px;box-shadow:0 0 0 1px var(--trait)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--texte);border:4px solid var(--nuit)}
+#bri{--piste:linear-gradient(90deg,#232b3b,var(--lum))}
+#temp{--piste:linear-gradient(90deg,#ffb369,#ffd9b0,#fff3e6,#dfeaff)}
+.bloc{background:var(--surface);border-radius:20px;padding:18px;margin-bottom:12px}
+.pile{display:grid;gap:10px;margin-top:14px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.duo button:only-child{grid-column:1/-1}
+.points{display:flex;gap:6px;margin:4px 0 14px}
+.points i{flex:1;height:5px;border-radius:3px;background:var(--trait)}
+.points i.ok{background:var(--ok)}.points i.ko{background:var(--ko)}.points i.cur{background:var(--texte)}
+.question{margin-top:16px;color:var(--texte);font-weight:600}
+.attendu{font-size:1.5rem;font-weight:300;margin:2px 0 8px}
+code{font:inherit;background:var(--relief);border-radius:7px;padding:1px 7px;font-variant-numeric:tabular-nums}
+textarea{width:100%;height:190px;margin-top:12px;background:var(--nuit);color:var(--discret);border:1px solid var(--trait);border-radius:12px;padding:10px;font:.78rem/1.4 ui-monospace,Menlo,monospace}
+.compte{font-size:3.4rem;font-weight:200;font-variant-numeric:tabular-nums;color:var(--lum);line-height:1.1;margin:8px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:10px 16px}
+dt{color:var(--discret)}dd{text-align:right;font-variant-numeric:tabular-nums}
+ul{list-style:none}
+li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--trait);font-size:.92rem}
+li time{color:var(--discret);font-variant-numeric:tabular-nums;flex:none}
+li.ko{color:var(--ko)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);max-width:520px;margin:0 auto;background:rgba(18,23,34,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--trait);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{background:transparent;border:0;border-radius:12px;color:var(--discret);font-size:.9rem;padding:10px 0}
+nav button[aria-selected=true]{color:var(--texte);background:var(--relief)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;background:var(--texte);color:#10141d;border-radius:14px;padding:12px 16px;font-size:.92rem;z-index:2}
+.champ{display:block;margin-top:12px}
+[data-langue][aria-pressed=true]{border-color:var(--lum);box-shadow:inset 0 0 0 1px var(--lum)}
+ol.etapes{margin:10px 0 4px;padding-left:1.4em;color:var(--discret);font-size:.92rem}
+ol.etapes li{display:list-item;border:0;padding:3px 0}
+.champ span{display:block;font-size:.85rem;color:var(--discret);margin-bottom:4px}
+.champ input{width:100%;font:inherit;color:var(--texte);background:var(--nuit);border:1px solid var(--trait);border-radius:12px;padding:11px 14px;min-height:48px}
+.champ input::placeholder{color:var(--discret);opacity:.7}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Halo Bridge</h1>
+  <div class="etat" id="etat" role="status"><i class="pt"></i><span data-t="connexion">Connexion…</span></div>
+</header>
+<div class="demo" id="demo" data-t="demo" hidden>Mode démo : aucune lampe n'est pilotée.</div>
+
+<main>
+<section data-vue="piloter">
+  <svg class="scene" viewBox="0 0 360 250" role="img" data-ta="scene" aria-label="Vue de profil : la lampe sur l'écran, le bureau et le mur">
+    <defs>
+      <linearGradient id="gAv" gradientUnits="userSpaceOnUse" x1="202" y1="56" x2="100" y2="214">
+        <stop offset="0" style="stop-color:var(--lum);stop-opacity:.95"/><stop offset="1" style="stop-color:var(--lum);stop-opacity:.12"/></linearGradient>
+      <linearGradient id="gAr" gradientUnits="userSpaceOnUse" x1="222" y1="52" x2="322" y2="52">
+        <stop offset="0" style="stop-color:var(--lum);stop-opacity:.9"/><stop offset="1" style="stop-color:var(--lum);stop-opacity:.1"/></linearGradient>
+      <radialGradient id="gTache"><stop offset="0" style="stop-color:var(--lum);stop-opacity:.95"/><stop offset="1" style="stop-color:var(--lum);stop-opacity:0"/></radialGradient>
+    </defs>
+    <rect x="320" y="0" width="40" height="214" fill="#1c2435"/>
+    <rect x="0" y="214" width="360" height="36" fill="#222b3d"/>
+    <path d="M320 0V214M0 214H360" stroke="#38445e"/>
+    <g class="faisceau" id="fAv" opacity="0">
+      <path d="M202 57L40 214H192Z" fill="url(#gAv)"/>
+      <ellipse cx="116" cy="215" rx="96" ry="11" fill="url(#gTache)"/>
+    </g>
+    <g class="faisceau" id="fAr" opacity="0">
+      <path d="M223 50L320 0V136Z" fill="url(#gAr)"/>
+      <ellipse cx="320" cy="62" rx="34" ry="92" fill="url(#gTache)"/>
+    </g>
+    <path d="M218 126L243 132L250 209" fill="none" stroke="#46526d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="222" y="208" width="66" height="6" rx="3" fill="#46526d"/>
+    <rect x="205" y="60" width="13" height="112" rx="5" fill="#070a10" stroke="#46526d"/>
+    <path d="M214 52H224V82" fill="none" stroke="#56627e" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="196" y="42" width="30" height="19" rx="9.5" fill="#616e8c"/>
+    <path id="lAv" d="M200 57Q205 62 214 60" fill="none" stroke="#2b3346" stroke-width="4" stroke-linecap="round"/>
+    <path id="lAr" d="M224 46Q227 52 224 57" fill="none" stroke="#2b3346" stroke-width="4" stroke-linecap="round"/>
+    <text x="112" y="237" text-anchor="middle" data-t="svgAvant">avant</text>
+    <text x="312" y="178" text-anchor="end" data-t="svgArriere">arrière</text>
+    <path class="zone" data-zone="front" d="M192 60L20 214V250H200Z" fill="transparent"/>
+    <path class="zone" data-zone="back" d="M228 0H360V196H258V80Z" fill="transparent"/>
+  </svg>
+  <p class="note" id="note" data-t="note">État supposé par le pont : la lampe ne le confirme pas.</p>
+  <div class="zones">
+    <button data-zone="front" id="bFront" aria-pressed="false"><b data-t="bAvant">Avant</b><span>inconnu</span></button>
+    <button data-zone="back" id="bBack" aria-pressed="false"><b data-t="bArriere">Arrière</b><span>inconnu</span></button>
+  </div>
+  <button id="off" data-t="off">Tout éteindre</button>
+  <label class="reg"><div><span data-t="lum">Luminosité</span><output id="oBri">—</output></div>
+    <input type="range" id="bri" min="1" max="100" value="50"></label>
+  <label class="reg"><div><span data-t="teinte">Teinte, du chaud au froid</span><output id="oTemp">—</output></div>
+    <input type="range" id="temp" min="2700" max="6500" step="100" value="4000"></label>
+</section>
+
+<section data-vue="tester" hidden>
+  <div class="bloc" id="tDebut">
+    <h2 data-t="tTitre">Test guidé</h2>
+    <p data-t="tIntro">Dix commandes, une à la fois. Tu dis ce que tu vois, la page note le résultat.</p>
+    <p class="question" data-t="tAvant">Avant de commencer, avec la télécommande : avant seul, puis un cran de molette.</p>
+    <p class="note" id="tPret"></p>
+    <div class="pile"><button class="principal" id="tGo" data-t="tGo">Commencer le test</button></div>
+  </div>
+  <div class="bloc" id="tEtape" hidden>
+    <div class="points" id="tPoints"></div>
+    <p id="tNum"></p>
+    <p class="attendu" id="tAttendu"></p>
+    <p><span data-t="tEnvoye">Envoyé :</span> <code id="tCmd"></code></p>
+    <p class="question" id="tQ"></p>
+    <div class="duo" id="tRep"></div>
+    <div class="pile"><button id="tStop" data-t="tStop">Arrêter le test</button></div>
+  </div>
+  <div class="bloc" id="tFin" hidden>
+    <h2 id="tScore"></h2>
+    <p data-t="tCopie">Copie le rapport et colle-le à Claude.</p>
+    <textarea id="tRapport" readonly data-ta="tRapport" aria-label="Rapport du test"></textarea>
+    <div class="duo"><button class="principal" id="tCopier" data-t="tCopier">Copier le rapport</button><button id="tRefaire" data-t="tRefaire">Recommencer</button></div>
+  </div>
+</section>
+
+<section data-vue="pont" hidden>
+  <div class="bloc">
+    <h2 data-t="pontTitre">État du pont</h2>
+    <dl>
+      <dt data-t="iAdr">Lampe appairée</dt><dd id="iAdr">—</dd>
+      <dt>Radio (S3)</dt><dd id="iRadio">—</dd>
+      <dt>MQTT</dt><dd id="iMqtt">—</dd>
+      <dt>Wi-Fi</dt><dd id="iRssi">—</dd>
+      <dt data-t="iUp">Allumé depuis</dt><dd id="iUp">—</dd>
+    </dl>
+  </div>
+</section>
+
+<section data-vue="reglages" hidden>
+  <div class="bloc" id="pBloc">
+    <h2 id="pTitre" data-t="appairage">Appairage</h2>
+    <p id="pTexte"></p>
+    <ol class="etapes" id="pEtapes">
+      <li data-t="p1">Vérifie dans l'onglet Pont que la radio (S3) est en ligne : sinon le bouton reste grisé.</li>
+      <li data-t="p2">Prends la télécommande de la lampe et approche-la du pont.</li>
+      <li data-t="p3">Appuie sur « Appairer », puis tourne la molette de plusieurs crans dans les 30 secondes.</li>
+      <li data-t="p4">Le pont retient l'adresse de la lampe. Un réappairage ne la remplace que s'il entend une télécommande.</li>
+      <li data-t="p5">Ensuite, à la télécommande, tourne la molette d'un cran et change la teinte d'un cran : le pont apprend l'état de la lampe.</li>
+    </ol>
+    <div class="compte" id="pCompte" hidden></div>
+    <div class="pile" id="pActions"><button class="principal" id="pGo">Appairer</button></div>
+    <div class="duo" id="pConfirme" hidden><button class="principal" id="pOui" data-t="lancer">Lancer</button><button id="pNon" data-t="annuler">Annuler</button></div>
+  </div>
+  <div class="bloc" id="mdpBloc">
+    <h2 id="mdpTitre" data-t="mdpTitre">Mot de passe de la page</h2>
+    <p id="mdpTexte" data-t="mdpTexte">Change le mot de passe demandé à l'ouverture de la page.</p>
+    <label class="champ"><span data-t="mdp1">Nouveau mot de passe, 8 caractères au moins</span><input type="password" id="mdp1" autocomplete="new-password" maxlength="64"></label>
+    <label class="champ"><span data-t="mdp2">Encore une fois</span><input type="password" id="mdp2" autocomplete="new-password" maxlength="64"></label>
+    <div class="pile"><button class="principal" id="mdpGo" data-t="mdpGo">Enregistrer le mot de passe</button></div>
+  </div>
+  <div class="bloc" id="mqttBloc">
+    <h2 data-t="mqtt">Client MQTT</h2>
+    <p id="mTexte">Chargement…</p>
+    <label class="champ"><span data-t="mBroker">Broker (nom ou adresse IP)</span><input id="mBroker" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="63"></label>
+    <label class="champ"><span>Port</span><input id="mPort" inputmode="numeric" maxlength="5"></label>
+    <label class="champ"><span data-t="mUser">Utilisateur, vide pour une connexion anonyme</span><input id="mUser" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></label>
+    <label class="champ"><span data-t="mPass">Mot de passe MQTT</span><input type="password" id="mPass" autocomplete="new-password" maxlength="64"></label>
+    <label class="champ"><span data-t="mPrefixe">Préfixe des sujets, par exemple benq/halo</span><input id="mPrefixe" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></label>
+    <p class="note" data-t="mNote">Tes clients MQTT (domotique, scripts…) doivent utiliser le même préfixe. Enregistrer redémarre le pont : il est hors ligne une quinzaine de secondes.</p>
+    <div class="duo" id="mActions"><button class="principal" id="mGo" data-t="enregistrer">Enregistrer</button><button id="mReset" data-t="mReset">Valeurs du firmware</button></div>
+    <div class="duo" id="mConfirme" hidden><button class="principal" id="mOui" data-t="mOui">Redémarrer le pont</button><button id="mNon" data-t="annuler">Annuler</button></div>
+  </div>
+  <div class="bloc" id="lBloc">
+    <h2 data-t="langue">Langue</h2>
+    <p data-t="langueTexte">Le choix est gardé dans ce navigateur.</p>
+    <div class="duo"><button data-langue="fr" lang="fr" aria-pressed="true">Français</button><button data-langue="en" lang="en" aria-pressed="false">English</button></div>
+  </div>
+</section>
+
+<section data-vue="journal" hidden>
+  <div class="bloc"><h2 data-t="journal">Journal</h2><ul id="journal"></ul>
+    <p id="jVide" data-t="jVide">Les commandes et les changements d'état s'affichent ici.</p></div>
+</section>
+</main>
+
+<div class="toast" id="toast" role="alert" hidden></div>
+<nav role="tablist">
+  <button role="tab" data-va="piloter" aria-selected="true" data-t="ongPiloter">Piloter</button>
+  <button role="tab" data-va="tester" aria-selected="false" data-t="ongTester">Tester</button>
+  <button role="tab" data-va="pont" aria-selected="false" data-t="ongPont">Pont</button>
+  <button role="tab" data-va="journal" aria-selected="false" data-t="ongJournal">Journal</button>
+  <button role="tab" data-va="reglages" aria-selected="false" data-t="ongReglages">Réglages</button>
+</nav>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+/* Servie par le C3 en http ; ouverte autrement (aperçu, fichier), elle simule. */
+const DEMO=location.protocol!=='http:'||location.search.includes('demo');
+let S=null, enLigne=false, glisse=null;
+
+/* ---------- Langue ---------- */
+/* Added 2026-12-27: French by default, English on request. The choice is kept in
+ * this browser (localStorage), the C3 doesn't store it. */
+const TEXTES={
+fr:{
+ connexion:'Connexion…',demo:"Mode démo : aucune lampe n'est pilotée.",scene:"Vue de profil : la lampe sur l'écran, le bureau et le mur",
+ svgAvant:'avant',svgArriere:'arrière',note:'État supposé par le pont : la lampe ne le confirme pas.',
+ bAvant:'Avant',bArriere:'Arrière',off:'Tout éteindre',lum:'Luminosité',teinte:'Teinte, du chaud au froid',
+ tTitre:'Test guidé',tIntro:'Dix commandes, une à la fois. Tu dis ce que tu vois, la page note le résultat.',
+ tAvant:'Avant de commencer, avec la télécommande : avant seul, puis un cran de molette.',tGo:'Commencer le test',
+ tEnvoye:'Envoyé :',tStop:'Arrêter le test',tCopie:'Copie le rapport et colle-le à Claude.',tRapport:'Rapport du test',
+ tCopier:'Copier le rapport',tRefaire:'Recommencer',
+ pontTitre:'État du pont',iAdr:'Lampe appairée',iUp:'Allumé depuis',
+ appairage:'Appairage',
+ p1:"Vérifie dans l'onglet Pont que la radio (S3) est en ligne : sinon le bouton reste grisé.",
+ p2:'Prends la télécommande de la lampe et approche-la du pont.',
+ p3:'Appuie sur « Appairer », puis tourne la molette de plusieurs crans dans les 30 secondes.',
+ p4:"Le pont retient l'adresse de la lampe. Un réappairage ne la remplace que s'il entend une télécommande.",
+ p5:"Ensuite, à la télécommande, tourne la molette d'un cran et change la teinte d'un cran : le pont apprend l'état de la lampe.",
+ lancer:'Lancer',annuler:'Annuler',
+ mdpTitre:'Mot de passe de la page',mdpTexte:"Change le mot de passe demandé à l'ouverture de la page.",
+ mdp1:'Nouveau mot de passe, 8 caractères au moins',mdp2:'Encore une fois',mdpGo:'Enregistrer le mot de passe',
+ mqtt:'Client MQTT',chargement:'Chargement…',mBroker:'Broker (nom ou adresse IP)',mUser:'Utilisateur, vide pour une connexion anonyme',
+ mPass:'Mot de passe MQTT',mPrefixe:'Préfixe des sujets, par exemple benq/halo',
+ mNote:'Tes clients MQTT (domotique, scripts…) doivent utiliser le même préfixe. Enregistrer redémarre le pont : il est hors ligne une quinzaine de secondes.',
+ enregistrer:'Enregistrer',mReset:'Valeurs du firmware',mOui:'Redémarrer le pont',
+ journal:'Journal',jVide:"Les commandes et les changements d'état s'affichent ici.",
+ langue:'Langue',langueTexte:'Le choix est gardé dans ce navigateur.',
+ ongPiloter:'Piloter',ongTester:'Tester',ongPont:'Pont',ongJournal:'Journal',ongReglages:'Réglages',
+ injoignable:'Pont injoignable',refuse:'Le pont a refusé la commande',envoye:n=>'Envoyé : '+n,echec:(n,m)=>`Échec : ${n}, ${m}`,
+ sPret:'Prêt',sMuette:"La lampe n'a pas répondu",sHors:'Radio hors ligne',sAttente:'En attente de la radio',
+ sVersions:'Versions S3 et C3 différentes',sAppairage:'Appairage en cours',sSansTelecommande:'Aucune télécommande entendue',
+ sAAppairer:'Lampe à appairer',sAppaire:'Appairé',
+ inconnu:'inconnu',allume:'allumé',eteint:'éteint',
+ zAvAr:'Avant et arrière',zAv:'Avant seul',zAr:'Arrière seul',zOff:'Éteinte',
+ briOff:'éteinte',inconnue:'inconnue',aucune:'aucune',enLigne:'en ligne',horsLigne:'hors ligne',connecte:'connecté',deconnecte:'déconnecté',
+ bon:'bon',moyen:'moyen',faible:'faible',
+ pretOk:'Le pont voit « avant seul » : tu peux commencer.',pretVoit:s=>`Le pont voit : ${s}.`,etatInconnu:'état inconnu',
+ jZones:s=>'Zones : '+s,zonesInconnues:'inconnues',jPont:s=>'Pont : '+s,
+ nZone:(z,v)=>`${z==='front'?'avant':'arrière'} ${v?'allumé':'éteint'}`,nOff:'tout éteindre',nBri:v=>`luminosité ${v} %`,nTemp:v=>`teinte ${v} K`,
+ mdpChoisir:'Choisis un mot de passe',
+ mdpPremier:u=>`Première connexion : le pont utilise encore ${u} / admin, connu de tous. Choisis ton mot de passe pour débloquer la page.`,
+ tNum:(i,n)=>`Étape ${i} sur ${n}, attendu :`,envoi:'Envoi…',pasParti:"La commande n'est pas partie.",renvoyer:'Renvoyer',
+ qVois:'Que vois-tu sur la lampe ?',qBri:'La luminosité a-t-elle changé ?',qTemp:'La teinte a-t-elle changé ?',oui:'Oui',non:'Non',
+ briA:v=>`Luminosité à ${v} %`,froid:'Lumière plus froide',chaud:'Lumière plus chaude',
+ jOk:i=>`Étape ${i} : réussie`,jKo:(i,v)=>`Étape ${i} : ratée, vu « ${v} »`,
+ remettre:s=>`Avec la télécommande, mets la lampe sur : ${s}.`,continuer:"C'est fait, continuer",
+ score:(n,m)=>`${n} sur ${m} réussies`,rTitre:d=>`# Test Halo, ${d}`,rDemo:' (démo)',rResultat:(n,m)=>`Résultat : ${n}/${m}`,
+ rEntete:'| # | Envoyé | Attendu | Vu | Pont |',
+ pasPret:'Le pont doit être prêt et appairé.',copie:'Rapport copié',copieManuelle:'Sélectionne le texte et copie-le.',
+ pMolette:'Tourne la molette',pReussi:'Lampe appairée',pRate:'Appairage sans résultat',
+ pCours:'Tourne la molette de la télécommande de plusieurs crans, près du pont.',pPilote:a=>`Le pont pilote maintenant la lampe ${a}.`,
+ pAucune:'Aucune télécommande entendue. Rapproche-la du pont et recommence.',
+ pGarde:a=>`L'adresse ${a} est gardée tant qu'une autre n'est pas trouvée.`,
+ pIntro:'Associe la télécommande de ta lampe au pont. Tu auras 30 secondes pour tourner la molette.',
+ reappairer:'Réappairer',appairer:'Appairer',jAppairage:'Appairage lancé',jAppairageKo:m=>'Appairage refusé : '+m,
+ mdpCourt:'8 caractères au moins.',mdpDiff:'Les deux mots de passe diffèrent.',mdpAdmin:'Choisis un autre mot de passe que admin.',
+ jMdp:'Mot de passe de la page changé',
+ mdpOk:u=>`Mot de passe enregistré. Ton navigateur va te redemander l'identification : ${u} et ce nouveau mot de passe.`,
+ mIllisible:'Réglages illisibles',inchange:'inchangé',aucun:'aucun',
+ mPerso:'Réglages enregistrés depuis cette page.',mFirmware:'Réglages du firmware (halo-mqtt.yaml).',
+ mSansBroker:'Indique le broker.',mPrefixeKo:'Préfixe : lettres, chiffres, - _ . et /, sans / au début, à la fin ni doublé.',
+ mPortKo:'Port : de 1 à 65535.',nMqtt:'réglages MQTT enregistrés',nMqttReset:'retour aux réglages MQTT du firmware',
+ jRedemarrage:n=>`Pont : ${n}, redémarrage`,mOk:'Enregistré. Le pont redémarre.',jMqttKo:m=>'Réglages MQTT refusés : '+m,
+},
+en:{
+ connexion:'Connecting…',demo:'Demo mode: no lamp is being controlled.',scene:'Side view: the lamp on the monitor, the desk and the wall',
+ svgAvant:'front',svgArriere:'back',note:"State as the bridge assumes it: the lamp doesn't confirm it.",
+ bAvant:'Front',bArriere:'Back',off:'All off',lum:'Brightness',teinte:'Colour temperature, warm to cool',
+ tTitre:'Guided test',tIntro:'Ten commands, one at a time. You say what you see, and the page records the result.',
+ tAvant:'Before you start, with the remote: front only, then one notch of the dial.',tGo:'Start the test',
+ tEnvoye:'Sent:',tStop:'Stop the test',tCopie:'Copy the report and paste it to Claude.',tRapport:'Test report',
+ tCopier:'Copy the report',tRefaire:'Start again',
+ pontTitre:'Bridge status',iAdr:'Paired lamp',iUp:'Up for',
+ appairage:'Pairing',
+ p1:'In the Bridge tab, check that the radio (S3) is online: otherwise the button stays greyed out.',
+ p2:"Take the lamp's remote and bring it close to the bridge.",
+ p3:'Press “Pair”, then turn the dial several notches within 30 seconds.',
+ p4:"The bridge keeps the lamp's address. Pairing again only replaces it if it hears a remote.",
+ p5:"Then, with the remote, turn the dial one notch and change the colour temperature one notch: the bridge learns the lamp's state.",
+ lancer:'Start',annuler:'Cancel',
+ mdpTitre:'Page password',mdpTexte:'Change the password asked for when the page opens.',
+ mdp1:'New password, at least 8 characters',mdp2:'Once more',mdpGo:'Save the password',
+ mqtt:'MQTT client',chargement:'Loading…',mBroker:'Broker (host name or IP address)',mUser:'User, empty for an anonymous connection',
+ mPass:'MQTT password',mPrefixe:'Topic prefix, for example benq/halo',
+ mNote:'Your MQTT clients (home automation, scripts…) must use the same prefix. Saving restarts the bridge: it is offline for about fifteen seconds.',
+ enregistrer:'Save',mReset:'Firmware values',mOui:'Restart the bridge',
+ journal:'Log',jVide:'Commands and state changes show up here.',
+ langue:'Language',langueTexte:'The choice is kept in this browser.',
+ ongPiloter:'Control',ongTester:'Test',ongPont:'Bridge',ongJournal:'Log',ongReglages:'Settings',
+ injoignable:'Bridge unreachable',refuse:'The bridge refused the command',envoye:n=>'Sent: '+n,echec:(n,m)=>`Failed: ${n}, ${m}`,
+ sPret:'Ready',sMuette:"The lamp didn't answer",sHors:'Radio offline',sAttente:'Waiting for the radio',
+ sVersions:'S3 and C3 versions differ',sAppairage:'Pairing',sSansTelecommande:'No remote heard',
+ sAAppairer:'Lamp not paired',sAppaire:'Paired',
+ inconnu:'unknown',allume:'on',eteint:'off',
+ zAvAr:'Front and back',zAv:'Front only',zAr:'Back only',zOff:'Off',
+ briOff:'off',inconnue:'unknown',aucune:'none',enLigne:'online',horsLigne:'offline',connecte:'connected',deconnecte:'disconnected',
+ bon:'good',moyen:'fair',faible:'weak',
+ pretOk:'The bridge sees “front only”: you can start.',pretVoit:s=>`The bridge sees: ${s}.`,etatInconnu:'unknown state',
+ jZones:s=>'Zones: '+s,zonesInconnues:'unknown',jPont:s=>'Bridge: '+s,
+ nZone:(z,v)=>`${z==='front'?'front':'back'} ${v?'on':'off'}`,nOff:'all off',nBri:v=>`brightness ${v} %`,nTemp:v=>`colour temperature ${v} K`,
+ mdpChoisir:'Choose a password',
+ mdpPremier:u=>`First login: the bridge still uses ${u} / admin, which everyone knows. Choose your password to unlock the page.`,
+ tNum:(i,n)=>`Step ${i} of ${n}, expected:`,envoi:'Sending…',pasParti:"The command didn't go out.",renvoyer:'Send again',
+ qVois:'What do you see on the lamp?',qBri:'Did the brightness change?',qTemp:'Did the colour temperature change?',oui:'Yes',non:'No',
+ briA:v=>`Brightness at ${v} %`,froid:'Cooler light',chaud:'Warmer light',
+ jOk:i=>`Step ${i}: passed`,jKo:(i,v)=>`Step ${i}: failed, saw “${v}”`,
+ remettre:s=>`With the remote, set the lamp to: ${s}.`,continuer:'Done, continue',
+ score:(n,m)=>`${n} of ${m} passed`,rTitre:d=>`# Halo test, ${d}`,rDemo:' (demo)',rResultat:(n,m)=>`Result: ${n}/${m}`,
+ rEntete:'| # | Sent | Expected | Seen | Bridge |',
+ pasPret:'The bridge must be ready and paired.',copie:'Report copied',copieManuelle:'Select the text and copy it.',
+ pMolette:'Turn the dial',pReussi:'Lamp paired',pRate:'Pairing failed',
+ pCours:"Turn the remote's dial several notches, close to the bridge.",pPilote:a=>`The bridge now controls lamp ${a}.`,
+ pAucune:'No remote heard. Bring it closer to the bridge and try again.',
+ pGarde:a=>`Address ${a} is kept until another one is found.`,
+ pIntro:"Pair your lamp's remote with the bridge. You'll have 30 seconds to turn the dial.",
+ reappairer:'Pair again',appairer:'Pair',jAppairage:'Pairing started',jAppairageKo:m=>'Pairing refused: '+m,
+ mdpCourt:'At least 8 characters.',mdpDiff:"The two passwords don't match.",mdpAdmin:'Choose a password other than admin.',
+ jMdp:'Page password changed',
+ mdpOk:u=>`Password saved. Your browser will ask you to log in again: ${u} and this new password.`,
+ mIllisible:"Couldn't read the settings",inchange:'unchanged',aucun:'none',
+ mPerso:'Settings saved from this page.',mFirmware:'Firmware settings (halo-mqtt.yaml).',
+ mSansBroker:'Enter the broker.',mPrefixeKo:'Prefix: letters, digits, - _ . and /, with no / at the start, at the end or doubled.',
+ mPortKo:'Port: 1 to 65535.',nMqtt:'MQTT settings saved',nMqttReset:'back to the firmware MQTT settings',
+ jRedemarrage:n=>`Bridge: ${n}, restarting`,mOk:'Saved. The bridge is restarting.',jMqttKo:m=>'MQTT settings refused: '+m,
+}};
+/* The C3 API answers in French; tests/check.sh checks every message it can send is here. */
+const ERREURS_EN={
+ "Adresse inconnue":"Unknown address",
+ "Allume une zone avant de régler la teinte":"Turn a zone on before setting the colour temperature",
+ "Appairage en cours : commande ignorée":"Pairing in progress: command ignored",
+ "Aucun réglage reconnu : front, back, brightness ou temperature":"No known setting: front, back, brightness or temperature",
+ "Aucune lampe appairée":"No lamp paired",
+ "Broker : un nom d'hôte ou une adresse IP, 63 caractères au plus":"Broker: a host name or an IP address, 63 characters at most",
+ "Change d'abord le mot de passe par défaut de la page":"Change the page's default password first",
+ "Choisis un autre mot de passe que celui par défaut":"Choose a password other than the default one",
+ "Commande inconnue":"Unknown command",
+ "Commande refusée par le pont":"Command refused by the bridge",
+ "Impossible d'enregistrer le mot de passe":"Couldn't save the password",
+ "Le mot de passe doit faire de 8 à 64 caractères":"The password must be 8 to 64 characters long",
+ "Le mot de passe ne doit contenir ni accents ni caractères spéciaux invisibles":"The password must not contain accents or invisible special characters",
+ "Le pont attend encore l'état du S3":"The bridge is still waiting for the S3's state",
+ "Le pont n'a pas traité la commande à temps : rien n'a été fait":"The bridge didn't handle the command in time: nothing was done",
+ "Le pont traite déjà une commande, réessaie":"The bridge is already handling a command, try again",
+ "Mot de passe MQTT : 64 caractères au plus, sans accents":"MQTT password: 64 characters at most, no accents",
+ "Mot de passe manquant":"Missing password",
+ "Port : un entier de 1 à 65535":"Port: a whole number from 1 to 65535",
+ "Préfixe : lettres, chiffres, - _ . et /, sans / au début, à la fin ni doublé, 64 caractères au plus":"Prefix: letters, digits, - _ . and /, with no / at the start, at the end or doubled, 64 characters at most",
+ "Radio hors ligne : appairage impossible":"Radio offline: can't pair",
+ "Radio hors ligne : commande ignorée":"Radio offline: command ignored",
+ "Requête venue d'un autre site : refusée":"Request from another site: refused",
+ "Utilisateur MQTT : 64 caractères au plus, sans accents":"MQTT user: 64 characters at most, no accents",
+ "Utilise GET":"Use GET",
+ "Utilise POST":"Use POST",
+ "back doit valoir 0 ou 1":"back must be 0 or 1",
+ "front doit valoir 0 ou 1":"front must be 0 or 1",
+ "brightness doit être un entier de 1 à 100":"brightness must be a whole number from 1 to 100",
+ "temperature doit être un entier de 2700 à 6500":"temperature must be a whole number from 2700 to 6500",
+};
+let L='fr';
+try{if(localStorage.getItem('halo-langue')==='en')L='en';}catch(e){}
+function t(k,...a){const v=TEXTES[L][k]??TEXTES.fr[k]??k;return typeof v==='function'?v(...a):v;}
+const LOC=()=>L==='en'?'en-GB':'fr-BE';
+/* What to show for a failed request: unreachable (any browser's network error or
+ * timeout), else the bridge's message in the page's language. */
+function raison(e){
+  if(e.name==='TypeError'||e.name==='TimeoutError'||e.name==='AbortError')return t('injoignable');
+  return L==='en'&&ERREURS_EN[e.message]||e.message;
+}
+function appliquerLangue(){
+  document.documentElement.lang=L;
+  document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
+  document.querySelectorAll('[data-ta]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.ta)));
+  document.querySelectorAll('[data-langue]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.langue===L));
+}
+function choisirLangue(l){
+  L=l;try{localStorage.setItem('halo-langue',l);}catch(e){}
+  appliquerLangue();textesMqtt();dessiner();
+  if(T&&!$('tEtape').hidden)afficherEtape();
+  if(T&&!$('tFin').hidden)finir();
+}
+document.querySelectorAll('[data-langue]').forEach(b=>b.onclick=()=>choisirLangue(b.dataset.langue));
+
+/* ---------- API ---------- */
+const sim={front:1,back:0,brightness:72,temperature:4000,radio:true,status:'ready',mqtt:true,rssi:-61,address:'1A2B3C4D',pairing:false,uptime:4210,user:'admin',default_password:location.search.includes('mdp')};
+const simMqtt={broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:false};
+async function lire(){
+  if(DEMO){sim.uptime++;return {...sim,brightness:sim.front||sim.back?sim.brightness:0};}
+  const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function poster(chemin,params){
+  if(DEMO)return simuler(chemin,params);
+  const r=await fetch(chemin,{method:'POST',body:new URLSearchParams(params),signal:AbortSignal.timeout(3000)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok)throw new Error(j.error||t('refuse'));
+}
+function simuler(chemin,p){
+  if(chemin==='/api/password'){sim.default_password=false;return;}
+  if(chemin==='/api/mqtt'){
+    if(p.reset)Object.assign(simMqtt,{broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:false});
+    else Object.assign(simMqtt,{broker:p.broker,port:Number(p.port),username:p.username,prefix:p.prefix,custom:true},'password'in p?{password_set:!!p.password&&!!p.username}:{password_set:simMqtt.password_set&&!!p.username});
+    return;
+  }
+  if(chemin==='/api/pair'){
+    sim.pairing=true;sim.status="pairing: turn the remote's dial now";
+    setTimeout(()=>{sim.pairing=false;sim.status='paired: 1A2B3C4D';},5000);return;
+  }
+  setTimeout(()=>{
+    for(const k in p)sim[k]=Number(p[k]);
+    if('brightness'in p&&!sim.front&&!sim.back)sim.front=1;
+  },250);
+}
+async function envoyer(params,nom){
+  try{await poster('/api/set',params);noter(t('envoye',nom));setTimeout(rafraichir,400);return true;}
+  catch(e){const m=raison(e);noter(t('echec',nom,m),true);dire(m);return false;}
+}
+
+/* ---------- Affichage ---------- */
+const STATUTS={'ready':['ok','sPret'],"lamp didn't answer":['ko','sMuette'],'radio offline':['ko','sHors'],
+ 'waiting for the radio':['','sAttente'],'radio firmware mismatch':['ko','sVersions'],
+ "pairing: turn the remote's dial now":['','sAppairage'],'pairing: no remote heard':['ko','sSansTelecommande'],
+ 'pairing needs the radio online':['ko','sHors'],'no lamp address: press Pair':['','sAAppairer']};
+function statut(){
+  if(!enLigne)return ['ko',t('injoignable')];
+  if(S.status.startsWith('paired:'))return ['ok',t('sAppaire')];
+  const s=STATUTS[S.status];
+  return s?[s[0],t(s[1])]:['',S.status];
+}
+function couleur(k){
+  const t=[[2700,[255,176,100]],[4000,[255,216,172]],[5200,[255,242,228]],[6500,[220,232,255]]];
+  if(k<0)k=4000;
+  let i=1;while(i<t.length-1&&k>t[i][0])i++;
+  const [a,ca]=t[i-1],[b,cb]=t[i],x=Math.min(1,Math.max(0,(k-a)/(b-a)));
+  return `rgb(${ca.map((v,n)=>Math.round(v+(cb[n]-v)*x))})`;
+}
+const mot=v=>t(v<0?'inconnu':v?'allume':'eteint');
+const zones=(f,b)=>t(f&&b?'zAvAr':f?'zAv':b?'zAr':'zOff');
+function duree(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${m} min`:`${m} min`;}
+let force=false;
+function imposerMdp(){
+  const f=!!S.default_password;
+  if(f){
+    document.querySelectorAll('[data-vue]').forEach(v=>v.hidden=v.dataset.vue!=='reglages');
+    $('mdpTitre').textContent=t('mdpChoisir');
+    $('mdpTexte').textContent=t('mdpPremier',S.user||'admin');
+  }else if(force){
+    document.querySelectorAll('[data-va]').forEach(x=>x.setAttribute('aria-selected',x.dataset.va==='piloter'));
+    document.querySelectorAll('[data-vue]').forEach(v=>v.hidden=v.dataset.vue!=='piloter');
+    $('mdpTitre').textContent=t('mdpTitre');
+    $('mdpTexte').textContent=t('mdpTexte');
+  }
+  $('mqttBloc').hidden=f;
+  $('pBloc').hidden=f;
+  document.querySelector('nav').hidden=f;
+  force=f;
+}
+function dessiner(){
+  const [c,s]=statut(),e=$('etat');e.className='etat '+c;e.lastChild.textContent=s;
+  if(!S)return;
+  imposerMdp();
+  const allume=S.front===1||S.back===1, k=S.temperature, bri=S.brightness;
+  document.documentElement.style.setProperty('--lum',couleur(k));
+  const force=bri<0?.75:.3+.7*bri/100;
+  for(const [z,f,l,b] of [['front','fAv','lAv','bFront'],['back','fAr','lAr','bBack']]){
+    const on=S[z]===1;
+    $(f).setAttribute('opacity',on?force:0);
+    $(l).setAttribute('stroke',on?couleur(k):'#2b3346');
+    $(b).setAttribute('aria-pressed',on);
+    $(b).querySelector('span').textContent=mot(S[z]);
+  }
+  const utilisable=enLigne&&S.radio&&!!S.address&&!S.pairing;
+  for(const id of ['bFront','bBack','off','bri'])$(id).disabled=!utilisable;
+  $('temp').disabled=!utilisable||!allume;
+  if(glisse!=='bri'){if(bri>0)$('bri').value=bri;$('oBri').textContent=bri>0?bri+' %':t(bri===0?'briOff':'inconnue');}
+  if(glisse!=='temp'){if(k>0)$('temp').value=k;$('oTemp').textContent=k>0?k+' K':t('inconnue');}
+  $('iAdr').textContent=S.address||t('aucune');
+  $('iRadio').textContent=t(S.radio?'enLigne':'horsLigne');
+  $('iMqtt').textContent=t(S.mqtt?'connecte':'deconnecte');
+  $('iRssi').textContent=S.rssi==null?'—':`${S.rssi} dBm, ${t(S.rssi>-60?'bon':S.rssi>-72?'moyen':'faible')}`;
+  $('iUp').textContent=duree(S.uptime);
+  $('tPret').textContent=S.front===1&&S.back===0?t('pretOk'):t('pretVoit',S.front<0?t('etatInconnu'):zones(S.front,S.back).toLowerCase());
+  dessinerAppairage();
+}
+async function rafraichir(){
+  try{
+    const n=await lire();
+    if(S){
+      if(n.front!==S.front||n.back!==S.back)noter(t('jZones',n.front<0?t('zonesInconnues'):zones(n.front,n.back).toLowerCase()));
+      if(n.status!==S.status){S=n;enLigne=true;noter(t('jPont',statut()[1]),statut()[0]==='ko');}
+    }
+    S=n;enLigne=true;
+  }catch(e){if(enLigne)noter(t('injoignable'),true);enLigne=false;}
+  dessiner();
+}
+function boucle(){(document.hidden?Promise.resolve():rafraichir()).finally(()=>setTimeout(boucle,1000));}
+
+/* ---------- Commandes ---------- */
+function basculer(z){
+  if($('bFront').disabled)return;
+  const v=S[z]===1?0:1;
+  envoyer({[z]:v},t('nZone',z,v));
+}
+document.querySelectorAll('[data-zone]').forEach(el=>el.addEventListener('click',()=>basculer(el.dataset.zone)));
+$('off').onclick=()=>envoyer({front:0,back:0},t('nOff'));
+for(const [id,cle,sortie,unite,nom] of [['bri','brightness','oBri',' %','nBri'],['temp','temperature','oTemp',' K','nTemp']]){
+  $(id).addEventListener('input',()=>{glisse=id;$(sortie).textContent=$(id).value+unite;});
+  $(id).addEventListener('change',async()=>{const v=$(id).value;await envoyer({[cle]:v},t(nom,v));setTimeout(()=>glisse=null,900);});
+}
+
+/* ---------- Test guidé ---------- */
+/* Steps and answers are kept as values, not words, so the language can change mid-test. */
+let T=null;
+const CHOIX=[[1,0],[0,1],[1,1],[0,0]];
+function etapes(){
+  const z=[['back',1,1,1],['front',0,0,1],['front',1,1,1],['back',0,1,0],['front',0,0,0],['back',1,0,1],['back',0,0,0],['front',1,1,0]]
+    .map(([c,v,f,b])=>({cmd:{[c]:v},texte:`${c}/set ${v}`,f,b}));
+  const bri=S.brightness===40?80:40, k=S.temperature>=4800?3000:5500;
+  z.push({cmd:{brightness:bri},texte:`brightness/set ${bri}`,bri,oui:true});
+  z.push({cmd:{temperature:k},texte:`temperature/set ${k}`,k,oui:true});
+  return z;
+}
+const attendu=e=>e.bri?t('briA',e.bri):e.k?t(e.k>4000?'froid':'chaud'):zones(e.f,e.b);
+const vuTexte=v=>typeof v==='string'?t(v):zones(v[0],v[1]);
+function vueTest(v){for(const id of ['tDebut','tEtape','tFin'])$(id).hidden=id!==v;}
+function afficherEtape(){
+  const e=T.liste[T.i];
+  vueTest('tEtape');
+  $('tPoints').innerHTML=T.liste.map((_,n)=>`<i class="${T.res[n]?(T.res[n].ok?'ok':'ko'):n===T.i?'cur':''}"></i>`).join('');
+  $('tNum').textContent=t('tNum',T.i+1,T.liste.length);
+  $('tAttendu').textContent=attendu(e);$('tCmd').textContent=e.texte;
+  if(T.phase==='envoi'){$('tQ').textContent=t('envoi');$('tRep').replaceChildren();}
+  else if(T.phase==='rate'){$('tQ').textContent=t('pasParti');boutons([[t('renvoyer'),etape]]);}
+  else if(T.phase==='question'){
+    $('tQ').textContent=t(e.bri?'qBri':e.k?'qTemp':'qVois');
+    boutons((e.oui?['oui','non']:CHOIX).map(v=>[vuTexte(v),()=>repondre(v)]));
+  }else{
+    $('tQ').textContent=t('remettre',(e.oui?zones(1,0):attendu(e)).toLowerCase());
+    boutons([[t('continuer'),suivant]]);
+  }
+}
+async function etape(){
+  const e=T.liste[T.i];
+  T.phase='envoi';afficherEtape();
+  const run=T, parti=await envoyer(e.cmd,e.texte);
+  if(T!==run)return;
+  setTimeout(()=>{
+    if(T!==run)return;
+    T.phase=parti?'question':'rate';afficherEtape();
+  },1200);
+}
+function boutons(l){$('tRep').replaceChildren(...l.map(([s,f])=>{const b=document.createElement('button');b.textContent=s;b.onclick=f;return b;}));}
+function repondre(vu){
+  const e=T.liste[T.i], ok=e.oui?vu==='oui':vu[0]===e.f&&vu[1]===e.b;
+  T.res[T.i]={ok,vu,pont:S.front<0?null:[S.front,S.back]};
+  noter(ok?t('jOk',T.i+1):t('jKo',T.i+1,vuTexte(vu)),!ok);
+  if(!ok&&T.i<T.liste.length-1){T.phase='remettre';return afficherEtape();}
+  suivant();
+}
+function suivant(){if(++T.i<T.liste.length)etape();else finir();}
+function finir(){
+  const n=T.res.filter(r=>r.ok).length;
+  T.fin=T.fin||new Date();
+  vueTest('tFin');
+  $('tScore').textContent=t('score',n,T.liste.length);
+  $('tRapport').value=[t('rTitre',T.fin.toLocaleString(LOC()))+(DEMO?t('rDemo'):''),t('rResultat',n,T.liste.length),
+    t('rEntete'),'|---|---|---|---|---|',
+    ...T.liste.map((e,i)=>{const r=T.res[i];return `| ${i+1} | ${e.texte} | ${attendu(e)} | ${r.ok?'✅':'❌'} ${vuTexte(r.vu)} | ${r.pont?zones(r.pont[0],r.pont[1]):t('inconnu')} |`;})].join('\n');
+}
+$('tGo').onclick=()=>{
+  if(!enLigne||!S.radio||!S.address||S.pairing)return dire(t('pasPret'));
+  T={i:0,res:[],liste:etapes()};etape();
+};
+$('tStop').onclick=()=>{T=null;vueTest('tDebut');};
+$('tRefaire').onclick=$('tStop').onclick;
+$('tCopier').onclick=()=>{
+  const a=$('tRapport'), secours=()=>{a.focus();a.select();dire(document.execCommand('copy')?t('copie'):t('copieManuelle'));};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(a.value).then(()=>dire(t('copie')),secours);else secours();
+};
+
+/* ---------- Appairage ---------- */
+let P={phase:'repos',fin:0};
+function dessinerAppairage(){
+  if(S.pairing&&P.phase!=='cours')P={phase:'cours',fin:Date.now()+30000,depart:0};
+  else if(!S.pairing&&P.phase==='cours'&&Date.now()>P.depart)P={phase:S.status.startsWith('paired:')?'reussi':'rate',fin:0};
+  const c=P.phase==='cours';
+  $('pCompte').hidden=!c;
+  $('pEtapes').hidden=c||P.phase==='confirme';
+  if(c)$('pCompte').textContent=Math.max(0,Math.ceil((P.fin-Date.now())/1000))+' s';
+  $('pTitre').textContent=t(c?'pMolette':P.phase==='reussi'?'pReussi':P.phase==='rate'?'pRate':'appairage');
+  $('pTexte').textContent=c?t('pCours')
+    :P.phase==='reussi'?t('pPilote',S.address)
+    :P.phase==='rate'?t('pAucune')
+    :P.phase==='confirme'?t('pGarde',S.address)
+    :t('pIntro');
+  $('pActions').hidden=c||P.phase==='confirme';
+  $('pConfirme').hidden=P.phase!=='confirme';
+  $('pGo').textContent=t(S.address?'reappairer':'appairer');
+  $('pGo').disabled=!enLigne||!S.radio;
+}
+async function appairer(){
+  try{
+    await poster('/api/pair',{});noter(t('jAppairage'));
+    P={phase:'cours',fin:Date.now()+30000,depart:Date.now()+1500};setTimeout(rafraichir,300);
+  }catch(e){const m=raison(e);dire(m);noter(t('jAppairageKo',m),true);P.phase='repos';}
+  dessiner();
+}
+$('pGo').onclick=()=>{if(S.address){P={phase:'confirme'};dessiner();}else appairer();};
+$('pOui').onclick=appairer;
+$('pNon').onclick=()=>{P={phase:'repos'};dessiner();};
+
+/* ---------- Réglages ---------- */
+$('mdpGo').onclick=async()=>{
+  const a=$('mdp1').value,b=$('mdp2').value;
+  if(a.length<8)return dire(t('mdpCourt'));
+  if(a!==b)return dire(t('mdpDiff'));
+  if(a==='admin')return dire(t('mdpAdmin'));
+  try{
+    await poster('/api/password',{password:a});
+    $('mdp1').value=$('mdp2').value='';noter(t('jMdp'));
+    $('mdpTexte').textContent=t('mdpOk',S.user||'admin');
+    if(!DEMO)setTimeout(()=>location.reload(),2500);else rafraichir();
+  }catch(e){dire(raison(e));}
+};
+async function lireMqtt(){
+  if(DEMO)return {...simMqtt};
+  const r=await fetch('/api/mqtt',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||t('mIllisible'));
+  return j;
+}
+/* The last reading, kept so the texts can change language without reloading the fields. */
+let M=null, mErreur=null;
+function textesMqtt(){
+  $('mTexte').textContent=mErreur?raison(mErreur):M?t(M.custom?'mPerso':'mFirmware'):t('chargement');
+  if(M)$('mPass').placeholder=t(M.password_set?'inchange':'aucun');
+}
+async function chargerMqtt(){
+  $('mConfirme').hidden=true;$('mActions').hidden=false;
+  try{
+    const m=await lireMqtt();
+    $('mBroker').value=m.broker;$('mPort').value=m.port;$('mUser').value=m.username;$('mPass').value='';
+    $('mPrefixe').value=m.prefix;
+    M=m;mErreur=null;
+  }catch(e){mErreur=e;}
+  textesMqtt();
+}
+let mDemande=null;
+function demanderMqtt(params,nom){mDemande={params,nom};$('mActions').hidden=true;$('mConfirme').hidden=false;}
+$('mGo').onclick=()=>{
+  const p={broker:$('mBroker').value.trim(),port:$('mPort').value.trim(),username:$('mUser').value.trim(),prefix:$('mPrefixe').value.trim()};
+  if(!p.broker)return dire(t('mSansBroker'));
+  if(p.prefix.length>64||!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(p.prefix))return dire(t('mPrefixeKo'));
+  if(!/^\d+$/.test(p.port)||+p.port<1||+p.port>65535)return dire(t('mPortKo'));
+  if($('mPass').value)p.password=$('mPass').value;
+  demanderMqtt(p,'nMqtt');
+};
+$('mReset').onclick=()=>demanderMqtt({reset:1},'nMqttReset');
+$('mNon').onclick=()=>{mDemande=null;chargerMqtt();};
+$('mOui').onclick=async()=>{
+  const d=mDemande;if(!d)return;mDemande=null;
+  try{await poster('/api/mqtt',d.params);noter(t('jRedemarrage',t(d.nom)));dire(t('mOk'));$('mPass').value='';}
+  catch(e){const m=raison(e);dire(m);noter(t('jMqttKo',m),true);}
+  setTimeout(chargerMqtt,DEMO?300:20000);$('mConfirme').hidden=true;$('mActions').hidden=false;
+};
+
+/* ---------- Journal, messages, onglets ---------- */
+function noter(s,ko){
+  const li=document.createElement('li'),h=document.createElement('time'),x=document.createElement('span');
+  h.textContent=new Date().toLocaleTimeString(LOC());x.textContent=s;if(ko)li.className='ko';
+  li.append(h,x);$('journal').prepend(li);$('jVide').hidden=true;
+  while($('journal').children.length>80)$('journal').lastChild.remove();
+}
+let minuterie;
+function dire(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(minuterie);minuterie=setTimeout(()=>$('toast').hidden=true,3000);}
+document.querySelectorAll('[data-va]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-va]').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('[data-vue]').forEach(v=>v.hidden=v.dataset.vue!==b.dataset.va);
+  if(b.dataset.va==='reglages')chargerMqtt();
+  scrollTo(0,0);
+});
+$('demo').hidden=!DEMO;
+appliquerLangue();
+boucle();
+</script>
+</body>
+</html>

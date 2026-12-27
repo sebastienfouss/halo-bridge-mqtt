@@ -11,3 +11,9 @@ esphome/.esphome/
 __pycache__/
 .DS_Store
 esphome/.gitignore
+
+# mqtt/: the C3 with MQTT (halo-bridge-mqtt)
+mqtt/secrets.yaml
+mqtt/.esphome/
+# Firmware images are built or downloaded, never committed.
+*.bin

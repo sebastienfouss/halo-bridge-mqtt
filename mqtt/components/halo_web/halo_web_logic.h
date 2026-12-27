@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. */
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "../halo_mqtt/halo_mqtt_logic.h"
+
+namespace esphome {
+namespace halo_web {
+
+using halo_mqtt::MqttValues;
+using halo_mqtt::parse_value;
+
+/* Fields of POST /api/set, in the order they are applied. Matches HaloBridge::apply_level(). */
+enum Field : uint8_t { FIELD_FRONT = 0, FIELD_BACK = 1, FIELD_BRIGHTNESS = 2, FIELD_TEMPERATURE = 3 };
+static constexpr uint8_t FIELD_COUNT = 4;
+extern const char *const FIELD_NAMES[FIELD_COUNT];
+
+struct Command {
+  bool has[FIELD_COUNT]{};
+  int value[FIELD_COUNT]{};
+};
+
+/* raw[i] is the field's value, or nullptr when the request doesn't have it.
+ * Returns nullptr when cmd holds at least one valid field, otherwise a French error
+ * and an empty cmd. */
+const char *parse_command(const std::string *const raw[FIELD_COUNT], Command *cmd);
+
+/* The page's own password, which replaces the default one. */
+static constexpr size_t PASSWORD_MIN = 8;
+static constexpr size_t TEXT_MAX = 64;
+const char *check_new_password(const std::string &password, const std::string &default_password);
+
+/* POST /api/mqtt. Absent fields (nullptr) keep their current value; broker and port are
+ * required. No user means no password. Returns nullptr and fills out, or a French error. */
+const char *parse_mqtt(const std::string *broker, const std::string *port, const std::string *username,
+                       const std::string *password, const std::string *prefix, const MqttValues &current,
+                       MqttValues *out);
+/* GET /api/mqtt, without the password. custom: saved from the page, not the firmware's values. */
+std::string mqtt_json(const MqttValues &v, bool custom);
+
+struct State {
+  int front{-1}, back{-1}, brightness{-1}, temperature{-1};  // HaloBridge::observed()
+  bool radio{false};
+  std::string status;
+  bool mqtt{false};
+  bool has_rssi{false};
+  int rssi{0};
+  uint32_t address{0};  // 0: none
+  bool pairing{false};
+  uint32_t uptime{0};   // seconds
+  std::string user;
+  bool default_password{false};  // the page must make the user change it
+};
+
+/* GET /api/state */
+std::string state_json(const State &s);
+/* {"ok":true} or {"ok":false,"error":"..."} */
+std::string result_json(const char *error);
+
+}  // namespace halo_web
+}  // namespace esphome

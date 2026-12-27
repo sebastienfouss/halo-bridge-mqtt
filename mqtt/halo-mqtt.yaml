@@ -1,0 +1,86 @@
+# halo-bridge-mqtt: the C3 with MQTT and a web page, based on ESPBoards v1.0.0.
+# 2026-12-27. SPDX-License-Identifier: GPL-3.0-only
+substitutions:
+  root: benq/halo
+
+esphome:
+  name: halo-bridge
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [halo_bridge, halo_mqtt, halo_web]
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+ota:
+  - platform: esphome
+    password: !secret ota_password
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 17dB
+  power_save_mode: none
+
+uart:
+  id: radio_uart
+  tx_pin: GPIO8
+  rx_pin: GPIO7
+  baud_rate: 115200
+
+halo_bridge:
+  id: benq
+  uart_id: radio_uart
+  listen: true
+  status:
+    name: Radio status
+    id: radio_info
+    internal: true
+  online:
+    name: Radio online
+    id: radio_ok
+    internal: true
+  pair:
+    name: Pair remote
+    internal: true
+    id: pair_remote
+
+# MQTT topics under <prefix>/ (docs/mqtt.md). The prefix and the broker
+# connection come from here until the web page saves others.
+halo_mqtt:
+  prefix: ${root}
+
+# Web page at http://<C3 address>/. First login: admin / admin, then the page
+# asks for a new password.
+halo_web:
+  page: web/index.html
+
+light:
+  - platform: halo_bridge
+    name: Front
+    internal: true
+    zone: front
+  - platform: halo_bridge
+    name: Back
+    internal: true
+    zone: back
+
+mqtt:
+  id: bus
+  broker: !secret mqtt_broker
+  port: 1883
+  username: !secret mqtt_username
+  password: !secret mqtt_password
+  discovery: false
+  discover_ip: false
+  reboot_timeout: 0s
+  topic_prefix: ${root}
+  log_topic: null
+  # Availability, subscriptions and publishing: the halo_mqtt component, under the
+  # prefix the page saved, if any.
