@@ -118,7 +118,7 @@ ol.etapes li{display:list-item;border:0;padding:3px 0}
     <path class="zone" data-zone="front" d="M192 60L20 214V250H200Z" fill="transparent"/>
     <path class="zone" data-zone="back" d="M228 0H360V196H258V80Z" fill="transparent"/>
   </svg>
-  <p class="note" id="note" data-t="note">État supposé par le pont : la lampe ne le confirme pas.</p>
+  <p class="note" id="note" data-t="note">État d'après le pont : ce qu'il a envoyé ou entendu, et les réponses de la lampe.</p>
   <div class="zones">
     <button data-zone="front" id="bFront" aria-pressed="false"><b data-t="bAvant">Avant</b><span>inconnu</span></button>
     <button data-zone="back" id="bBack" aria-pressed="false"><b data-t="bArriere">Arrière</b><span>inconnu</span></button>
@@ -149,7 +149,7 @@ ol.etapes li{display:list-item;border:0;padding:3px 0}
   </div>
   <div class="bloc" id="tFin" hidden>
     <h2 id="tScore"></h2>
-    <p data-t="tCopie">Copie le rapport et colle-le à Claude.</p>
+    <p data-t="tCopie">Copie le rapport, par exemple pour un signalement.</p>
     <textarea id="tRapport" readonly data-ta="tRapport" aria-label="Rapport du test"></textarea>
     <div class="duo"><button class="principal" id="tCopier" data-t="tCopier">Copier le rapport</button><button id="tRefaire" data-t="tRefaire">Recommencer</button></div>
   </div>
@@ -237,11 +237,11 @@ let S=null, enLigne=false, glisse=null;
 const TEXTES={
 fr:{
  connexion:'Connexion…',demo:"Mode démo : aucune lampe n'est pilotée.",scene:"Vue de profil : la lampe sur l'écran, le bureau et le mur",
- svgAvant:'avant',svgArriere:'arrière',note:'État supposé par le pont : la lampe ne le confirme pas.',
+ svgAvant:'avant',svgArriere:'arrière',note:"État d'après le pont : ce qu'il a envoyé ou entendu, et les réponses de la lampe.",
  bAvant:'Avant',bArriere:'Arrière',off:'Tout éteindre',lum:'Luminosité',teinte:'Teinte, du chaud au froid',
  tTitre:'Test guidé',tIntro:'Dix commandes, une à la fois. Tu dis ce que tu vois, la page note le résultat.',
  tAvant:'Avant de commencer, avec la télécommande : avant seul, puis un cran de molette.',tGo:'Commencer le test',
- tEnvoye:'Envoyé :',tStop:'Arrêter le test',tCopie:'Copie le rapport et colle-le à Claude.',tRapport:'Rapport du test',
+ tEnvoye:'Envoyé :',tStop:'Arrêter le test',tCopie:'Copie le rapport, par exemple pour un signalement.',tRapport:'Rapport du test',
  tCopier:'Copier le rapport',tRefaire:'Recommencer',
  pontTitre:'État du pont',iAdr:'Lampe appairée',iUp:'Allumé depuis',
  appairage:'Appairage',
@@ -298,11 +298,11 @@ fr:{
 },
 en:{
  connexion:'Connecting…',demo:'Demo mode: no lamp is being controlled.',scene:'Side view: the lamp on the monitor, the desk and the wall',
- svgAvant:'front',svgArriere:'back',note:"State as the bridge assumes it: the lamp doesn't confirm it.",
+ svgAvant:'front',svgArriere:'back',note:'State as the bridge knows it: what it sent or heard, and what the lamp answered.',
  bAvant:'Front',bArriere:'Back',off:'All off',lum:'Brightness',teinte:'Colour temperature, warm to cool',
  tTitre:'Guided test',tIntro:'Ten commands, one at a time. You say what you see, and the page records the result.',
  tAvant:'Before you start, with the remote: front only, then one notch of the dial.',tGo:'Start the test',
- tEnvoye:'Sent:',tStop:'Stop the test',tCopie:'Copy the report and paste it to Claude.',tRapport:'Test report',
+ tEnvoye:'Sent:',tStop:'Stop the test',tCopie:'Copy the report, for example for an issue.',tRapport:'Test report',
  tCopier:'Copy the report',tRefaire:'Start again',
  pontTitre:'Bridge status',iAdr:'Paired lamp',iUp:'Up for',
  appairage:'Pairing',
@@ -370,6 +370,7 @@ const ERREURS_EN={
  "Commande inconnue":"Unknown command",
  "Commande refusée par le pont":"Command refused by the bridge",
  "Impossible d'enregistrer le mot de passe":"Couldn't save the password",
+ "Impossible d'enregistrer les réglages MQTT":"Couldn't save the MQTT settings",
  "Le mot de passe doit faire de 8 à 64 caractères":"The password must be 8 to 64 characters long",
  "Le mot de passe ne doit contenir ni accents ni caractères spéciaux invisibles":"The password must not contain accents or invisible special characters",
  "Le pont attend encore l'état du S3":"The bridge is still waiting for the S3's state",

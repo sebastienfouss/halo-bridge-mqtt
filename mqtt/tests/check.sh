@@ -19,8 +19,10 @@ c++ -std=c++17 -Wall -Wextra -Werror -Icomponents/halo_web tests/web_check.cpp c
 # Added 2026-12-27: the MQTT topics and checks (components/halo_mqtt).
 c++ -std=c++17 -Wall -Wextra -Werror -Icomponents/halo_mqtt tests/mqtt_check.cpp components/halo_mqtt/halo_mqtt_logic.cpp -o "$tmp/mqtt_check"
 "$tmp/mqtt_check"
-# Added 2026-12-27: every message the C3 API can send has an English translation in the page (ERREURS_EN).
-grep -hv 'ESP_LOG' components/halo_web/halo_web.cpp components/halo_web/halo_web_logic.cpp \
+# Added 2026-12-27: every message the C3 API can send (halo_web, and halo_mqtt when it saves the settings)
+# has an English translation in the page (ERREURS_EN).
+{ grep -hv 'ESP_LOG' components/halo_web/halo_web.cpp components/halo_web/halo_web_logic.cpp
+  grep -h 'return "' components/halo_mqtt/halo_mqtt.cpp; } \
   | grep -o '"[^"%\\]*"' | grep "[[:alpha:]'] [[:alpha:]]" | grep -v '^"[0-9]' | sort -u > "$tmp/messages"
 test -s "$tmp/messages"
 while IFS= read -r m; do
