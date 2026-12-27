@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Modified 2026-12-27 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame. */
+/* Modified 2026-12-27 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame, lights set while off. */
 #include <stdio.h>
 
 #include "check.h"
@@ -61,6 +61,7 @@ typedef struct {
      * gets through after it, bar its power bit, which acts at once.
      */
     bool deferred;
+    unsigned flashes;   /* turned on showing a light the frame doesn't want */
     bool have_pending;
     uint8_t pending[2];
     /* What the lamp puts in its ACKs (halo_link.h), prepared one frame ahead:
@@ -106,6 +107,9 @@ static void sim_take(sim_t *s, const uint8_t payload[2])
     }
     halo_payload_t p = halo_payload_decode(payload);
     if (p.kind == HALO_PAYLOAD_BRIGHTNESS || p.kind == HALO_PAYLOAD_TEMPERATURE) {
+        if (!s->lamp.power && p.power && ((s->lamp.front && !p.front) || (s->lamp.back && !p.back))) {
+            s->flashes++;
+        }
         s->lamp.power = p.power;
         s->pending[0] = payload[0];
         s->pending[1] = payload[1];
@@ -811,6 +815,37 @@ static void test_lone_frame_not_shown(void)
     CHECK(run(&l, &s, &frames) == HALO_LINK_DONE && matches(&s.lamp, &t), "copies didn't get the lights across");
 }
 
+/* Both lights, all off, then the back one: the lamp must not turn on with both
+ * (what it remembers) and drop the front one a frame later. Same from the front
+ * one to the back one, and back to both.
+ */
+static void test_on_with_other_lights(void)
+{
+    halo_link_t l;
+    halo_link_init(&l, &remote_cfg, 13);
+    sim_t s = {.deferred = true};
+    halo_lamp_t t = {.power = true, .front = true, .back = true, .brightness = 0x80, .temperature = 20};
+    settle(&l, &s, &t, 10000);
+    halo_lamp_t off = t;
+    off.power = off.front = off.back = false;
+    settle(&l, &s, &off, 10000);
+    CHECK(!s.lamp.power && s.lamp.front && s.lamp.back, "off should keep both lights");
+    const struct { bool front, back; } next[] = {{false, true}, {true, false}, {true, true}, {false, true}};
+    for (unsigned i = 0; i < sizeof next / sizeof next[0]; i++) {
+        s.flashes = 0;
+        t.front = next[i].front;
+        t.back = next[i].back;
+        settle(&l, &s, &t, 10000);
+        CHECK(s.flashes == 0, "turning on with other lights flashed the old ones (step %u)", i);
+        settle(&l, &s, &off, 10000);
+    }
+    /* Unknown lights: nothing to do but turn it on. */
+    halo_link_init(&l, &remote_cfg, 14);
+    t.front = false;
+    t.back = true;
+    settle(&l, &s, &t, 10000);
+}
+
 /* What the remote does after a rest, frame by frame (docs/protocol.md):
  * FF 00, FF 00 100 ms later, the state 4 ms later, then twice more 100 ms apart,
  * every frame with the next PID.
@@ -972,6 +1007,7 @@ int main(void)
     test_heard();
     test_remote_during_retry_gap();
     test_lone_frame_not_shown();
+    test_on_with_other_lights();
     test_remote_emission();
     test_copies_survive_lost_acks();
     test_pid_follows_the_remote();

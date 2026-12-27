@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows; set the lights while off before turning on. */
 #include "halo_link.h"
 
 #include "halo_payload.h"
@@ -75,6 +75,13 @@ static bool plan(const halo_link_t *l, halo_payload_t *p)
                           .value = t->brightness};
     if (!t->power) {
         return !lights;   /* brightness and temperature don't matter while off */
+    }
+    /* The power bit acts at once, with the lights the lamp remembers. To light
+     * others, set them while it's still off, or the old ones flash first.
+     */
+    if (k->lights_known && !k->lamp.power && (k->lamp.front != t->front || k->lamp.back != t->back)) {
+        p->power = false;
+        return true;
     }
     if (!lights || !k->brightness_known || k->lamp.brightness != t->brightness) {
         return true;
