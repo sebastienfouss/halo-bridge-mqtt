@@ -1,5 +1,6 @@
-# The S3 firmware isn't built here: it needs a pinned ESP-IDF master commit
-# that no CI image ships.
+# SPDX-License-Identifier: GPL-3.0-only
+# Modified 2026-12-27 (halo-bridge-mqtt): also test and build mqtt/, and
+# build the S3 with ESP-IDF fetched at its pinned commit. No binaries are kept.
 name: test
 
 on: [push, pull_request]
@@ -42,3 +43,74 @@ jobs:
           ota_password: "ci-password"
           EOF
       - run: esphome compile esphome/halo-bridge.yaml
+
+  # mqtt/: the C3 with MQTT and the web page.
+  mqtt-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh mqtt/tests/check.sh
+      # mqtt/ keeps its own copies of the lib/ files, like esphome/.
+      - run: make check-copies ESPHOME_DIR=mqtt/components/halo_bridge
+
+  mqtt-c3:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mqtt
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/esphome
+          key: esphome-2026.9.1-${{ runner.os }}
+      # The version this firmware was built and tested with.
+      - run: pip install esphome==2026.9.1
+      - run: cp secrets.example.yaml secrets.yaml
+      - run: esphome config halo-mqtt.yaml
+      - run: esphome compile halo-mqtt.yaml
+
+  # The S3 needs this exact ESP-IDF master commit: its radio code calls private
+  # PHY functions (docs/installation.md). No CI image ships it, so fetch it.
+  s3:
+    runs-on: ubuntu-latest
+    env:
+      IDF_SHA: 25fe69f946311abdaf9ad56591f25fedbc20ac98
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/esp/esp-idf-halo
+            ~/.espressif
+          key: esp-idf-${{ env.IDF_SHA }}-py3.12-${{ runner.os }}
+      - name: ESP-IDF at the pinned commit
+        run: |
+          mkdir -p ~/esp/esp-idf-halo
+          cd ~/esp/esp-idf-halo
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin https://github.com/espressif/esp-idf
+            git fetch --depth 1 origin "$IDF_SHA"
+            git checkout -q FETCH_HEAD
+            git submodule update --init --recursive --depth 1 --jobs 8
+          fi
+          test "$(git rev-parse HEAD)" = "$IDF_SHA"
+          ./install.sh esp32s3
+          python3 tools/idf_tools.py install cmake ninja
+      - name: Build the S3
+        run: |
+          . ~/esp/esp-idf-halo/export.sh
+          cd s3
+          idf.py build
+      - name: Build the S3 sniffer
+        run: |
+          . ~/esp/esp-idf-halo/export.sh
+          cd s3
+          idf.py -B build-sniff -D SDKCONFIG=build-sniff/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sniff" build
