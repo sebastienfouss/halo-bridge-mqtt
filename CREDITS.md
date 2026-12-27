@@ -39,12 +39,22 @@ mode. Upstream found it on its own; the cycle-timed bank flips are upstream's.
 
 ## What this repository adds
 
-- The S3 changes that make the lamp show commands, and the lamp query after
-  boot. They are worked out from captures of the lamp and its own remote, made
-  with the sniffer build in this repository: see
-  [docs/protocol.md](docs/protocol.md).
-- The `mqtt/` ESPHome configuration and its `halo_mqtt`, `halo_web` and
-  `halo_levels` components, for MQTT clients such as Loxone.
+- **S3:** state frames sent the way the remote sends them, so the lamp shows
+  every command; the lamp query after boot; zones set while the lamp is still
+  off, so turning it on with other zones doesn't light the old ones first; and
+  a sniffer build. The changes are worked out from captures of the lamp and its
+  own remote, made with that sniffer: see [docs/protocol.md](docs/protocol.md).
+- **C3:** the `mqtt/` ESPHome configuration, built on upstream's `halo_bridge`
+  component:
+  - `halo_mqtt`: MQTT instead of the Home Assistant API, for any broker and
+    client;
+  - `halo_web`: a web server on the C3 with a page to control the lamp, run a
+    guided test, see the bridge's status and change the settings (pairing,
+    MQTT client and topic prefix, page password), in French or English, behind
+    Digest authentication;
+  - `halo_levels`: states that echo the brightness or colour temperature that
+    was sent.
+- Tests for these components, and CI that also builds both firmwares.
 
 The bug this fixes is
 [ESPBoards/screenbar-halo-bridge#1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1).
