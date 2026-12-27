@@ -25,7 +25,7 @@ nobody has flashed a board from Linux or Windows.
 ## 1. Get the code
 
 ```sh
-git clone https://github.com/OWNER/halo-bridge-mqtt
+git clone https://github.com/sebastienfouss/halo-bridge-mqtt
 cd halo-bridge-mqtt
 ```
 

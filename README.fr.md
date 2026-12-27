@@ -88,7 +88,7 @@ essayés. Les étapes complètes, les versions et les pièges sont dans
 1. **Récupère le code.**
 
    ```sh
-   git clone https://github.com/OWNER/halo-bridge-mqtt
+   git clone https://github.com/sebastienfouss/halo-bridge-mqtt
    cd halo-bridge-mqtt
    ```
 
