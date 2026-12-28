@@ -72,6 +72,13 @@ Every `/state` value is `-1` when the bridge does not know it:
 After a power cut, the S3 asks the lamp for its state. The values stay at
 `-1` until the lamp answers, or until someone uses the remote.
 
+After the remote's Auto or favourite button, `brightness/state` and
+`temperature/state` read `-1` for a few seconds. After Auto, the remote reads the
+lamp about 3 s later. After a favourite, the S3 asks the lamp once the remote
+has been quiet for 5 s. In Auto, the values are the ones the lamp last
+reported; the lamp may change them on its own afterwards. Auto has no topic:
+only the web page shows it.
+
 ### Levels: what comes back
 
 The lamp has 101 colour temperature steps and 179 brightness steps, so it

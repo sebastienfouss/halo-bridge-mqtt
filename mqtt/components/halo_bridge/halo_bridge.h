@@ -60,6 +60,8 @@ class HaloBridge : public Component, public uart::UARTDevice {
   uint32_t address() const { return this->address_; }  // 0: none
   bool pairing() const { return this->pairing_; }
   const std::string &status_text() const { return this->status_text_; }
+  // Added 2026-12-28: the lamp said it's in Auto, and nothing since may have ended it. Never a guess.
+  bool lamp_auto() const;
  protected:
   std::string status_text_;  // the last set_status_(), with or without a status sensor
   halo_known_t reported_{};

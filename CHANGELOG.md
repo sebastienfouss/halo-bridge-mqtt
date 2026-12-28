@@ -4,6 +4,36 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
+## Unreleased
+
+### Auto shown on the web page, and the lamp read again after a favourite (2026-12-28)
+
+Measured with the sniffer build first; see "Auto and favourite" in
+[docs/protocol.md](docs/protocol.md).
+
+- **S3: Auto from the lamp's answers.** The mode in bits `0x60` of the lamp's
+  `FA` answer says Auto (`01`), set by hand (`11`) or favourite (`10`). The S3
+  shows Auto only once the lamp has said so, and only until a brightness,
+  temperature or favourite frame ends it; after any other frame it is unknown.
+  STATE sets bit `0x20` of its lights byte while that holds. The wire version is
+  unchanged. Files: `lib/lamp/include/halo_lamp.h`, `lib/link/`,
+  `lib/wire/src/halo_wire.c`.
+- **S3: asks once the remote is quiet.** When the remote's frames leave
+  something unknown (Auto, the levels after a favourite, the level Auto put back), the
+  S3 asks the lamp once the remote has been quiet for 5 s. Before, after a
+  favourite the levels stayed unknown until the next command or turn of the
+  dial. Files: `lib/link/`, `s3/components/radio/src/radio.c`.
+- **S3: a command that ends Auto keeps the other level.** On the way out of
+  Auto, the lamp puts the other level back to its value before Auto. The S3 now
+  sends the target's other level after it, so the lamp ends as the command said.
+- **C3: Auto badge.** Next to Brightness and Colour temperature in the Control
+  tab, in French and English. `/api/state` gains `"auto"`. Files:
+  `mqtt/components/halo_bridge/`, `mqtt/components/halo_web/`,
+  `mqtt/web/index.html`.
+- No MQTT topic or command for Auto or favourite.
+- Tests: `test/test_link.c` (a simulated lamp with Auto and favourite, the
+  bench's frames), `test/test_wire.c`, `mqtt/tests/`.
+
 ## mqtt-v1.0.0 (2026-12-28)
 
 ### S3 firmware: zone, brightness and temperature changes now show on the lamp

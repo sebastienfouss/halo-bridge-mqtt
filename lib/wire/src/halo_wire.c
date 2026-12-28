@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): STATE says when the lamp is in Auto. */
 #include "halo_wire.h"
 
 #include <string.h>
@@ -246,6 +246,8 @@ bool halo_wire_get_config(const halo_wire_msg_t *m, halo_wire_config_t *c)
 #define BIT_LIGHTS_KNOWN 0x08u
 #define BIT_BRIGHTNESS_KNOWN 0x04u
 #define BIT_TEMPERATURE_KNOWN 0x02u
+/* The lamp said it's in Auto. Unknown reads as manual: the C3 shows Auto only when the lamp said so. */
+#define BIT_AUTO 0x20u
 
 static uint8_t lights(const halo_lamp_t *l)
 {
@@ -315,7 +317,8 @@ void halo_wire_put_state(halo_wire_msg_t *m, const halo_wire_state_t *s)
     put8(m, (uint8_t)s->event);
     put8(m, (uint8_t)(lights(&k->lamp) | (k->lights_known ? BIT_LIGHTS_KNOWN : 0) |
                       (k->brightness_known ? BIT_BRIGHTNESS_KNOWN : 0) |
-                      (k->temperature_known ? BIT_TEMPERATURE_KNOWN : 0)));
+                      (k->temperature_known ? BIT_TEMPERATURE_KNOWN : 0) |
+                      (k->auto_known && k->auto_mode ? BIT_AUTO : 0)));
     put8(m, k->lamp.brightness);
     put8(m, k->lamp.temperature);
 }
@@ -332,6 +335,7 @@ bool halo_wire_get_state(const halo_wire_msg_t *m, halo_wire_state_t *s)
     k->lights_known = p[1] & BIT_LIGHTS_KNOWN;
     k->brightness_known = p[1] & BIT_BRIGHTNESS_KNOWN;
     k->temperature_known = p[1] & BIT_TEMPERATURE_KNOWN;
+    k->auto_known = k->auto_mode = p[1] & BIT_AUTO;
     k->lamp.brightness = p[2];
     k->lamp.temperature = p[3];
     return true;

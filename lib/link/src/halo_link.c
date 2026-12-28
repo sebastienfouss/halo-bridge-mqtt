@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows; set the lights while off before turning on. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows; set the lights while off before turning on; Auto from the lamp's answers; ask once the remote is quiet. */
 #include "halo_link.h"
 
 #include "halo_payload.h"
@@ -29,14 +29,16 @@ static const uint8_t QUERY[][2] = {{0xfe, 0x00}, {0xff, 0x00}, {0xfd, 0x00}, {0x
 #define ACK_LIGHTS      0xfau
 #define ACK_BRIGHTNESS  0xfbu
 #define ACK_TEMPERATURE 0xfcu
-/* ACK_LIGHTS' value. 0x60 was set in every one seen on the bench and the low
- * bits never: anything else means something we don't understand.
+/* ACK_LIGHTS' value: power, lights, and a mode in 0x60. On the bench the mode
+ * was 0x60 when set by hand, 0x20 in Auto and 0x40 after a favourite; never 0,
+ * and the low bits never set: anything else means something we don't understand.
  */
-#define LIGHTS_POWER      0x80u
-#define LIGHTS_BACK       0x10u
-#define LIGHTS_FRONT      0x08u
-#define LIGHTS_FIXED_MASK 0x67u
-#define LIGHTS_FIXED      0x60u
+#define LIGHTS_POWER  0x80u
+#define LIGHTS_MODE   0x60u
+#define LIGHTS_AUTO   0x20u   /* the mode in Auto */
+#define LIGHTS_BACK   0x10u
+#define LIGHTS_FRONT  0x08u
+#define LIGHTS_UNUSED 0x07u
 
 /* Anything but a wake-up or a question may change what the lamp shows. */
 static bool is_state(const uint8_t payload[2])
@@ -46,7 +48,38 @@ static bool is_state(const uint8_t payload[2])
 
 static bool all_known(const halo_known_t *k)
 {
-    return k->lights_known && k->brightness_known && k->temperature_known;
+    return k->lights_known && k->brightness_known && k->temperature_known && k->auto_known;
+}
+
+static void auto_unknown(halo_known_t *k)
+{
+    k->auto_known = k->auto_mode = false;
+}
+
+/* What a state frame the lamp shows does to Auto. On the bench a brightness or
+ * temperature frame ended it, the remote's or ours, and so did a favourite.
+ * Only the remote's Auto button starts it. An off frame wasn't measured in
+ * Auto, so after one there only the lamp can say. Auto sets both levels, and
+ * on the way out the lamp put the one the frame doesn't carry back to before
+ * Auto (the brightness, on the bench). So that one is unknown: plan() sends
+ * the target's after our frame, and after the remote's the lamp gets asked.
+ */
+static void auto_after(halo_known_t *k, const halo_payload_t *p)
+{
+    bool level = p->power && (p->kind == HALO_PAYLOAD_BRIGHTNESS || p->kind == HALO_PAYLOAD_TEMPERATURE);
+    if (level || p->kind == HALO_PAYLOAD_FAVOURITE) {
+        if (level && (k->auto_mode || !k->auto_known)) {
+            if (p->kind == HALO_PAYLOAD_BRIGHTNESS) {
+                k->temperature_known = false;
+            } else {
+                k->brightness_known = false;
+            }
+        }
+        k->auto_known = true;
+        k->auto_mode = false;
+    } else if (k->auto_mode) {
+        auto_unknown(k);
+    }
 }
 
 /* Drops the copies and wake-ups still to come too. */
@@ -99,6 +132,7 @@ static bool plan(const halo_link_t *l, halo_payload_t *p)
  */
 static void learn(halo_known_t *k, const halo_payload_t *p)
 {
+    auto_after(k, p);
     k->lamp.power = p->power;
     k->lamp.front = p->front;
     k->lamp.back = p->back;
@@ -118,6 +152,9 @@ static void learn(halo_known_t *k, const halo_payload_t *p)
 /* The lamp may or may not show what this frame carries. */
 static void forget(halo_known_t *k, const halo_payload_t *p)
 {
+    if (k->auto_mode) {
+        auto_unknown(k);   /* it may have ended Auto */
+    }
     k->lights_known = false;
     if (p->power && p->kind == HALO_PAYLOAD_BRIGHTNESS) {
         k->brightness_known = false;
@@ -239,8 +276,23 @@ void halo_link_query(halo_link_t *l)
 
 bool halo_link_query_due(const halo_link_t *l, uint32_t now_ms)
 {
+    /* Unsigned: right for 49 days after the remote's last frame, then wrong for quiet_ms at most. */
+    bool quiet = !l->remote_heard || (uint32_t)(now_ms - l->remote_ms) >= l->cfg.quiet_ms;
     return l->query_wanted && !l->query_left && !l->has_target && !l->awaiting_result && !all_known(&l->known) &&
-           (!l->query_timed || (int32_t)(now_ms - l->query_at_ms) >= 0);
+           quiet && (!l->query_timed || (int32_t)(now_ms - l->query_at_ms) >= 0);
+}
+
+/* After the remote or a command: ask once the remote is quiet, if that left
+ * something unknown (a favourite's levels; whether Auto is still on). The lamp
+ * was just there, so no wait from an earlier round without answers.
+ */
+static void ask_soon(halo_link_t *l)
+{
+    if (l->cfg.query_retry_ms && !all_known(&l->known)) {
+        l->query_wanted = true;
+        l->query_timed = false;
+        l->query_wait_ms = l->cfg.query_retry_ms;
+    }
 }
 
 /* Known by now, however: nothing to ask, and the next time something goes unknown, ask at once. */
@@ -379,6 +431,7 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
     halo_payload_t p;
     if (!plan(l, &p)) {
         drop_target(l);
+        ask_soon(l);
         return HALO_LINK_DONE;
     }
     return HALO_LINK_NONE;
@@ -387,7 +440,8 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
 static bool same_known(const halo_known_t *a, const halo_known_t *b)
 {
     return a->lights_known == b->lights_known && a->brightness_known == b->brightness_known &&
-           a->temperature_known == b->temperature_known && a->lamp.power == b->lamp.power &&
+           a->temperature_known == b->temperature_known && a->auto_known == b->auto_known &&
+           a->auto_mode == b->auto_mode && a->lamp.power == b->lamp.power &&
            a->lamp.front == b->lamp.front && a->lamp.back == b->lamp.back &&
            (!a->brightness_known || a->lamp.brightness == b->lamp.brightness) &&
            (!a->temperature_known || a->lamp.temperature == b->lamp.temperature);
@@ -400,13 +454,15 @@ static bool learn_ack(halo_known_t *k, const uint8_t data[2])
     uint8_t v = data[1];
     switch (data[0]) {
     case ACK_LIGHTS:
-        if ((v & LIGHTS_FIXED_MASK) != LIGHTS_FIXED || !(v & (LIGHTS_FRONT | LIGHTS_BACK))) {
+        if ((v & LIGHTS_UNUSED) || !(v & LIGHTS_MODE) || !(v & (LIGHTS_FRONT | LIGHTS_BACK))) {
             return false;
         }
         k->lamp.power = v & LIGHTS_POWER;
         k->lamp.front = v & LIGHTS_FRONT;
         k->lamp.back = v & LIGHTS_BACK;
         k->lights_known = true;
+        k->auto_known = true;
+        k->auto_mode = (v & LIGHTS_MODE) == LIGHTS_AUTO;
         break;
     case ACK_BRIGHTNESS:
         if (v < HALO_BRIGHTNESS_MIN || v > HALO_BRIGHTNESS_MAX) {
@@ -489,13 +545,15 @@ static halo_link_event_t heard_state(halo_link_t *l, const halo_esb_frame_t *fra
     case HALO_PAYLOAD_AUTO:
     case HALO_PAYLOAD_AUTO_STREAM:
         /* Auto frames don't carry the lights reliably (60 01 has power clear), and the lamp now picks
-         * brightness and temperature itself.
+         * brightness and temperature itself. Whether it's in Auto, only it can say.
          */
         l->known.brightness_known = l->known.temperature_known = false;
+        auto_unknown(&l->known);
         break;
     default:
         return HALO_LINK_NONE;   /* wake-up and unknown frames carry no state */
     }
+    ask_soon(l);
     if (same_known(&before, &l->known)) {
         return HALO_LINK_NONE;   /* the remote repeats every state 3 times */
     }
@@ -511,7 +569,7 @@ static halo_link_event_t heard_state(halo_link_t *l, const halo_esb_frame_t *fra
     return HALO_LINK_REMOTE;
 }
 
-halo_link_event_t halo_link_heard(halo_link_t *l, const halo_esb_frame_t *frame)
+halo_link_event_t halo_link_heard(halo_link_t *l, const halo_esb_frame_t *frame, uint32_t now_ms)
 {
     if (frame->address != l->cfg.address) {
         return HALO_LINK_NONE;
@@ -522,6 +580,8 @@ halo_link_event_t halo_link_heard(halo_link_t *l, const halo_esb_frame_t *frame)
     if (!halo_esb_is_command(frame)) {
         return HALO_LINK_NONE;
     }
+    l->remote_heard = true;
+    l->remote_ms = now_ms;
     /* A repeat (same PID and payload) is dropped by the lamp: it changes nothing,
      * and its ACK, if the first one's wasn't heard, stands for the first's.
      */

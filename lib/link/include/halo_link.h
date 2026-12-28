@@ -1,11 +1,11 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows, Auto included, once the remote is quiet. */
 /* Turns "the lamp should look like this" into radio frames, and keeps track of
  * what the lamp actually is, from our ACKs and from what the remote sends.
  *
  * Pure logic: the caller does the radio work and the waiting:
  *
  *   while (halo_link_next(&l, now_ms, &tx)) {
- *       wait tx.delay_ms, passing every decoded frame to halo_link_heard();
+ *       wait tx.delay_ms, passing every decoded frame to halo_link_heard() with the time;
  *       if (!halo_link_pending(&l)) continue;   // the remote took over meanwhile
  *       send tx.frame at tx.gain;
  *       event = halo_link_acked(&l, the lamp's ACK, or NULL);
@@ -21,6 +21,11 @@
  * It answers while off too. Its ACK data is prepared one frame ahead, so it
  * still shows the old state in the ACK of a state frame and of the frame right
  * after: it's only trusted from the second frame without state.
+ *
+ * Auto. FA also says whether the lamp is in Auto, and only FA does: the remote
+ * has no frame for leaving it (docs/protocol.md). So Auto is known from the
+ * lamp's answers. A brightness, temperature or favourite frame ends it; after
+ * any other frame it's known only once the lamp has answered again.
  */
 #pragma once
 #include <stdbool.h>
@@ -58,6 +63,12 @@ typedef struct {
      * the wait doubling up to HALO_LINK_QUERY_CAP_MS.
      */
     uint16_t query_retry_ms;
+    /* After the remote, the lamp is asked once the remote has been quiet this
+     * long, if its frames left something unknown (a favourite's levels, Auto).
+     * The remote reads the lamp ~3 s after an Auto press: wait longer, or both
+     * talk at once.
+     */
+    uint16_t quiet_ms;
 } halo_link_config_t;
 
 #define HALO_LINK_QUERY_CAP_MS 600000u
@@ -112,6 +123,8 @@ typedef struct {
     bool heard_state;        /* ...and it carried state */
     uint8_t heard_pid;
     uint8_t heard_payload[2];
+    bool remote_heard;       /* remote_ms is when the remote last sent a frame */
+    uint32_t remote_ms;
 } halo_link_t;
 
 /* seed: anything random (esp_random on the S3). It picks the first PID, so a
@@ -154,15 +167,18 @@ halo_link_event_t halo_link_result(halo_link_t *l, bool acked);
  */
 void halo_link_query(halo_link_t *l);
 
-/* Whether next() would start asking the lamp now. */
+/* Whether next() would start asking the lamp now. Never while the remote talks:
+ * not before cfg.quiet_ms after its last frame.
+ */
 bool halo_link_query_due(const halo_link_t *l, uint32_t now_ms);
 
 /* Feed every frame the listener decodes, the lamp's ACKs included. Ignores
  * anything not from our lamp or its remote. The remote's frames also move our
  * PID on, so our next new frame can't be dropped as a repeat of the remote's
  * last one. The lamp's answers to the remote's questions return LEARNED.
+ * now_ms: the clock next() gets, for how long the remote has been quiet.
  */
-halo_link_event_t halo_link_heard(halo_link_t *l, const halo_esb_frame_t *frame);
+halo_link_event_t halo_link_heard(halo_link_t *l, const halo_esb_frame_t *frame, uint32_t now_ms);
 
 #ifdef __cplusplus
 }

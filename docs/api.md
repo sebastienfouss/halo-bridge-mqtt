@@ -43,7 +43,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 ```
 
 ```json
-{"front":1,"back":0,"brightness":72,"temperature":4000,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false}
+{"front":1,"back":0,"brightness":72,"temperature":4000,"auto":false,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false}
 ```
 
 | Field | Type | Meaning |
@@ -51,6 +51,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 | `front`, `back` | number | `1` on, `0` off, `-1` unknown |
 | `brightness` | number | `1` to `100`; `0` when the lamp or both zones are off; `-1` unknown |
 | `temperature` | number | `2700` to `6500` K; `-1` unknown |
+| `auto` | boolean | The lamp said it is in Auto, and nothing since may have ended it; `false` when unknown (added 2026-12-28) |
 | `radio` | boolean | The C3 and the S3 talk to each other |
 | `status` | string | Same texts as the MQTT topic `radio/status` ([list](mqtt.md#radiostatus-texts)) |
 | `mqtt` | boolean | Connected to the broker |

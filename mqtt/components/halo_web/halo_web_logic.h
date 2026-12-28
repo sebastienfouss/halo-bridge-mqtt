@@ -44,6 +44,7 @@ std::string mqtt_json(const MqttValues &v, bool custom);
 
 struct State {
   int front{-1}, back{-1}, brightness{-1}, temperature{-1};  // HaloBridge::observed()
+  bool auto_mode{false};  // HaloBridge::lamp_auto(): only when the lamp said so
   bool radio{false};
   std::string status;
   bool mqtt{false};

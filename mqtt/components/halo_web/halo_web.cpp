@@ -206,6 +206,7 @@ State HaloWeb::read_state_() {
   s.back = b->observed(FIELD_BACK);
   s.brightness = b->observed(FIELD_BRIGHTNESS);
   s.temperature = b->observed(FIELD_TEMPERATURE);
+  s.auto_mode = b->lamp_auto();
   s.radio = b->online();
   s.status = b->status_text();
   s.address = b->address();

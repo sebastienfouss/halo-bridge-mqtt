@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Modified 2026-12-27 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame, lights set while off. */
+/* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame, lights set while off, Auto and favourites. */
 #include <stdio.h>
 
 #include "check.h"
@@ -70,6 +70,13 @@ typedef struct {
     bool answers;
     bool have_next, have_last_data;
     uint8_t next_data[2], last_data[2];   /* for the next ACK; the last one's, which a repeat gets again */
+    /* As on the bench: Auto starts on the remote's Auto frame and sets both
+     * levels, to auto_levels' when given. A brightness or temperature frame
+     * ends it, and the other level goes back to before Auto (measured for the
+     * brightness). A favourite ends it too, and shows fav's levels.
+     */
+    bool in_auto, favourite;
+    halo_lamp_t fav, auto_levels, before_auto;
 } sim_t;
 
 static double urand(void)
@@ -80,8 +87,33 @@ static double urand(void)
 static void sim_apply(sim_t *s, const uint8_t payload[2])
 {
     halo_payload_t p = halo_payload_decode(payload);
+    if (p.kind == HALO_PAYLOAD_AUTO) {
+        if (!s->in_auto) {
+            s->before_auto = s->lamp;
+        }
+        if (s->auto_levels.brightness) {
+            s->lamp.brightness = s->auto_levels.brightness;
+            s->lamp.temperature = s->auto_levels.temperature;
+        }
+        s->in_auto = true;
+        s->favourite = false;
+        return;
+    }
+    if (p.kind == HALO_PAYLOAD_FAVOURITE) {
+        s->lamp = (halo_lamp_t){.power = p.power, .front = p.front, .back = p.back,
+                                .brightness = s->fav.brightness, .temperature = s->fav.temperature};
+        s->in_auto = false;
+        s->favourite = true;
+        return;
+    }
     if (p.kind != HALO_PAYLOAD_BRIGHTNESS && p.kind != HALO_PAYLOAD_TEMPERATURE) {
         return;   /* wake-ups carry no state */
+    }
+    s->favourite = false;
+    if (p.power && s->in_auto) {
+        s->in_auto = false;
+        s->lamp.brightness = s->before_auto.brightness;
+        s->lamp.temperature = s->before_auto.temperature;
     }
     s->lamp.power = p.power;
     s->lamp.front = p.front;
@@ -119,7 +151,8 @@ static void sim_take(sim_t *s, const uint8_t payload[2])
 
 static uint8_t sim_lights(const sim_t *s)
 {
-    return (uint8_t)(0x60 | (s->lamp.power ? 0x80 : 0) | (s->lamp.front ? 0x08 : 0) | (s->lamp.back ? 0x10 : 0));
+    uint8_t mode = s->in_auto ? 0x20 : s->favourite ? 0x40 : 0x60;
+    return (uint8_t)(mode | (s->lamp.power ? 0x80 : 0) | (s->lamp.front ? 0x08 : 0) | (s->lamp.back ? 0x10 : 0));
 }
 
 /* The data for the next ACK, once the lamp has taken `payload`. */
@@ -381,34 +414,34 @@ static void test_heard(void)
     run(&l, &s, &frames);
 
     halo_esb_frame_t dial = {.address = LAMP, .pid = 1, .length = 2, .payload = {0xc5, 0x9f}};
-    CHECK(halo_link_heard(&l, &dial) == HALO_LINK_REMOTE, "remote dial not reported");
+    CHECK(halo_link_heard(&l, &dial, now_ms) == HALO_LINK_REMOTE, "remote dial not reported");
     CHECK(l.known.brightness_known && l.known.lamp.brightness == 0x9f, "brightness not learned");
-    CHECK(halo_link_heard(&l, &dial) == HALO_LINK_NONE, "the remote's repeats shouldn't count again");
+    CHECK(halo_link_heard(&l, &dial, now_ms) == HALO_LINK_NONE, "the remote's repeats shouldn't count again");
 
     halo_esb_frame_t other = dial;
     other.address = LAMP ^ 1;
     other.payload[1] = 0x50;
-    CHECK(halo_link_heard(&l, &other) == HALO_LINK_NONE, "another lamp's remote was believed");
+    CHECK(halo_link_heard(&l, &other, now_ms) == HALO_LINK_NONE, "another lamp's remote was believed");
     halo_esb_frame_t ack = {.address = LAMP, .pid = 1, .no_ack = true};
-    CHECK(halo_link_heard(&l, &ack) == HALO_LINK_NONE, "an ACK was taken as state");
+    CHECK(halo_link_heard(&l, &ack, now_ms) == HALO_LINK_NONE, "an ACK was taken as state");
     halo_esb_frame_t wake = {.address = LAMP, .length = 2, .payload = {0xff, 0x00}};
-    CHECK(halo_link_heard(&l, &wake) == HALO_LINK_NONE, "wake-up frame changed state");
+    CHECK(halo_link_heard(&l, &wake, now_ms) == HALO_LINK_NONE, "wake-up frame changed state");
 
     halo_esb_frame_t heart = {.address = LAMP, .length = 2, .payload = {0xc9, 0x00}};
-    CHECK(halo_link_heard(&l, &heart) == HALO_LINK_REMOTE, "favourite not reported");
+    CHECK(halo_link_heard(&l, &heart, now_ms) == HALO_LINK_REMOTE, "favourite not reported");
     CHECK(!l.known.brightness_known && !l.known.temperature_known, "favourite should make values unknown");
 
     halo_esb_frame_t temp = {.address = LAMP, .length = 2, .payload = {0xc3, 0x30}};
-    halo_link_heard(&l, &temp);
+    halo_link_heard(&l, &temp, now_ms);
     halo_esb_frame_t stream = {.address = LAMP, .length = 2, .payload = {0xfc, 0x36}};
-    halo_link_heard(&l, &stream);
+    halo_link_heard(&l, &stream, now_ms);
     CHECK(!l.known.temperature_known && l.known.lamp.front && l.known.lamp.back,
           "auto stream should blank the values but leave the lights");
 
     /* The remote while HA's target is still going out: the person wins. */
     t.brightness = 0xe0;
     halo_link_set_target(&l, &t);
-    CHECK(halo_link_heard(&l, &dial) == HALO_LINK_CANCELLED, "target not cancelled by the remote");
+    CHECK(halo_link_heard(&l, &dial, now_ms) == HALO_LINK_CANCELLED, "target not cancelled by the remote");
     halo_link_tx_t tx;
     CHECK(!next_tx(&l, &tx), "still sending a cancelled target");
 }
@@ -434,7 +467,7 @@ static void test_remote_during_retry_gap(void)
     CHECK(halo_link_pending(&l), "the retry should be pending before the remote");
 
     halo_esb_frame_t dial = {.address = LAMP, .pid = 1, .length = 2, .payload = {0xc5, 0x60}};
-    CHECK(halo_link_heard(&l, &dial) == HALO_LINK_CANCELLED, "the remote didn't cancel");
+    CHECK(halo_link_heard(&l, &dial, now_ms) == HALO_LINK_CANCELLED, "the remote didn't cancel");
     CHECK(!halo_link_pending(&l), "the retry is still pending after the remote");
     CHECK(halo_link_result(&l, true) == HALO_LINK_NONE && l.known.lamp.brightness == 0x60,
           "a withdrawn frame changed the known state");
@@ -574,7 +607,7 @@ static void test_query_stale_answers(void)
 
     /* The remote changes the lights while we ask: the next answer is old. */
     halo_esb_frame_t back = {.address = LAMP, .pid = 0, .length = 2, .payload = {0x83, 0x5e}};
-    CHECK(halo_link_heard(&l, &back) == HALO_LINK_REMOTE && !l.known.lamp.front && l.known.lamp.back,
+    CHECK(halo_link_heard(&l, &back, now_ms) == HALO_LINK_REMOTE && !l.known.lamp.front && l.known.lamp.back,
           "the remote's back-only frame not taken");
     CHECK(next_tx(&l, &tx) && tx.frame.payload[0] == 0xfe, "question FE 00 missing");
     ack.pid = tx.frame.pid;
@@ -583,7 +616,8 @@ static void test_query_stale_answers(void)
 
     /* Answers we don't understand change nothing. */
     halo_known_t before = l.known;
-    static const uint8_t odd[][2] = {{0xfa, 0xf9}, {0xfa, 0xe0}, {0xfa, 0x08}, {0xfb, 0x4b}, {0xfc, 101}, {0xf9, 0x10}};
+    static const uint8_t odd[][2] = {{0xfa, 0xf9}, {0xfa, 0xe0}, {0xfa, 0x08}, {0xfa, 0x98},
+                                     {0xfb, 0x4b}, {0xfc, 101},  {0xf9, 0x10}};
     for (unsigned k = 0; k < sizeof odd / sizeof odd[0]; k++) {
         if (!next_tx(&l, &tx)) {
             now_ms = sent_at + HALO_LINK_QUERY_CAP_MS;   /* that round is over: wait for the next */
@@ -628,14 +662,15 @@ static void test_heard_remote_questions(void)
     for (unsigned k = 0; k < sizeof seq / sizeof seq[0]; k++) {
         halo_esb_frame_t f = {.address = LAMP, .pid = seq[k].pid, .no_ack = seq[k].ack, .length = seq[k].length,
                               .payload = {seq[k].p0, seq[k].p1}};
-        halo_link_event_t e = halo_link_heard(&l, &f);
+        halo_link_event_t e = halo_link_heard(&l, &f, now_ms);
         learned += e == HALO_LINK_LEARNED;
         if (k == 3) {
             CHECK(l.known.lights_known && !l.known.lamp.front && l.known.lamp.back,
                   "the state frame's own ACK (old lights) was believed");
         }
     }
-    CHECK(learned == 1, "learned %u times, want once (the brightness)", learned);
+    CHECK(learned == 1, "learned %u times, want once (the brightness; the frame says not in Auto)", learned);
+    CHECK(l.known.auto_known && !l.known.auto_mode, "FA F0 says set by hand");
     CHECK(knows_all(&l.known) && l.known.lamp.power && !l.known.lamp.front && l.known.lamp.back &&
               l.known.lamp.brightness == 0xd7 && l.known.lamp.temperature == 0x5e,
           "after the remote's questions: power %d front %d back %d brightness %02X temperature %u",
@@ -684,6 +719,237 @@ static void test_query_yields_to_target(void)
           frames, knows_all(&l.known));
 }
 
+/* The remote sends a frame: the lamp takes it, the link hears it and the
+ * lamp's ACK, then the remote's next frame comes 100 ms later.
+ */
+static halo_link_event_t remote_sends(halo_link_t *l, sim_t *s, uint8_t pid, uint8_t p0, uint8_t p1)
+{
+    halo_esb_frame_t f = {.address = LAMP, .pid = pid, .length = 2, .payload = {p0, p1}}, ack;
+    bool acked = sim_exchange(s, &f, &ack);
+    halo_link_event_t e = halo_link_heard(l, &f, now_ms);
+    if (acked) {
+        halo_link_event_t a = halo_link_heard(l, &ack, now_ms);
+        e = e == HALO_LINK_NONE ? a : e;
+    }
+    now_ms += 100;
+    return e;
+}
+
+/* The remote's own read of the lamp, as before each press: 2 wake-ups, then its questions. */
+static void remote_reads(halo_link_t *l, sim_t *s, uint8_t *pid)
+{
+    static const uint8_t q[][2] = {{0xff, 0x00}, {0xff, 0x00}, {0xfe, 0x00}, {0xff, 0x00}, {0xfd, 0x00}, {0xff, 0x00}};
+    for (unsigned k = 0; k < sizeof q / sizeof q[0]; k++) {
+        remote_sends(l, s, *pid, q[k][0], q[k][1]);
+        *pid = (uint8_t)((*pid + 1) & 3);
+    }
+}
+
+static bool shows_auto(const halo_known_t *k)
+{
+    return k->auto_known && k->auto_mode;
+}
+
+/* Questions the link asks from now on, until it has nothing to send. */
+static unsigned questions_now(halo_link_t *l, sim_t *s)
+{
+    unsigned questions = 0;
+    halo_link_tx_t tx;
+    while (next_tx(l, &tx)) {
+        questions += tx.frame.payload[0] == 0xfe || tx.frame.payload[0] == 0xfd;
+        sim_answer(l, s, &tx.frame);
+    }
+    return questions;
+}
+
+/* Frames the link sends of a kind, from now until it has nothing to send. */
+static unsigned frames_now(halo_link_t *l, sim_t *s, uint8_t kind, unsigned *questions)
+{
+    unsigned n = 0;
+    *questions = 0;
+    halo_link_tx_t tx;
+    while (next_tx(l, &tx)) {
+        *questions += tx.frame.payload[0] == 0xfe || tx.frame.payload[0] == 0xfd;
+        n += halo_payload_decode(tx.frame.payload).kind == kind;
+        sim_answer(l, s, &tx.frame);
+    }
+    return n;
+}
+
+/* Auto shows in FA's mode (bench, docs/protocol.md): B8 in Auto, F8 set by
+ * hand, D8 after a favourite. Our brightness or temperature frame ends Auto,
+ * and the lamp puts the other level back to before Auto: the link then sends
+ * the target's, so the lamp ends as the command said.
+ */
+static void test_auto_from_answers(void)
+{
+    halo_link_config_t c = with_query();
+    halo_link_t l;
+    halo_link_init(&l, &c, 40);
+    sim_t s = {.answers = true, .in_auto = true,
+               .lamp = {.power = true, .front = true, .back = true, .brightness = 0xfe, .temperature = 0x36},
+               .before_auto = {.brightness = 0xf2, .temperature = 0x64}};
+    unsigned questions = questions_now(&l, &s);
+    CHECK(questions == 2 && knows_all(&l.known) && shows_auto(&l.known) && known_true(&l.known, &s.lamp),
+          "after boot: %u questions, Auto known %d on %d", questions, l.known.auto_known, l.known.auto_mode);
+
+    /* A temperature command in Auto, as R4 on the bench: the brightness went back to F2. */
+    halo_lamp_t t = s.lamp;
+    t.temperature = 0x53;
+    halo_link_set_target(&l, &t);
+    unsigned brightness = frames_now(&l, &s, HALO_PAYLOAD_BRIGHTNESS, &questions);
+    CHECK(!s.in_auto && matches(&s.lamp, &t) && brightness > 0 && questions == 0,
+          "a temperature command in Auto: lamp %02X/%u, %u brightness frames, %u questions", s.lamp.brightness,
+          s.lamp.temperature, brightness, questions);
+    CHECK(knows_all(&l.known) && known_true(&l.known, &s.lamp) && l.known.auto_known && !l.known.auto_mode,
+          "after it: everything known, not in Auto");
+
+    /* Set by hand now: a brightness command sends nothing else and asks nothing. */
+    t.brightness = 0x90;
+    halo_link_set_target(&l, &t);
+    unsigned temperature = frames_now(&l, &s, HALO_PAYLOAD_TEMPERATURE, &questions);
+    CHECK(matches(&s.lamp, &t) && temperature == 0 && questions == 0 && knows_all(&l.known),
+          "set by hand: %u temperature frames, %u questions", temperature, questions);
+
+    /* In Auto again, read at boot; a brightness command: the temperature went back to 53. */
+    halo_link_init(&l, &c, 43);
+    s.in_auto = true;
+    s.before_auto = s.lamp;
+    s.lamp.brightness = 0xfe;
+    s.lamp.temperature = 0x36;
+    questions_now(&l, &s);
+    CHECK(shows_auto(&l.known) && known_true(&l.known, &s.lamp), "setup: Auto read at boot");
+    t = s.lamp;
+    t.brightness = 0xa0;
+    halo_link_set_target(&l, &t);
+    temperature = frames_now(&l, &s, HALO_PAYLOAD_TEMPERATURE, &questions);
+    CHECK(!s.in_auto && matches(&s.lamp, &t) && temperature > 0 && questions == 0 && knows_all(&l.known) &&
+              known_true(&l.known, &s.lamp),
+          "a brightness command in Auto: lamp %02X/%u, %u temperature frames, %u questions", s.lamp.brightness,
+          s.lamp.temperature, temperature, questions);
+}
+
+/* Listening to the remote, frames as on the bench. Auto (E1 01): unknown
+ * until the lamp says, and the remote reads it ~3 s later. Its temperature
+ * frame or the dial (C5) ends Auto, and the other level goes back to before
+ * Auto: the lamp is asked once the remote has been quiet for quiet_ms, not
+ * before.
+ */
+static void test_auto_from_the_remote(void)
+{
+    halo_link_config_t c = with_query();
+    c.quiet_ms = 5000;
+    halo_link_t l;
+    halo_link_init(&l, &c, 41);
+    sim_t s = {.answers = true,
+               .lamp = {.power = true, .front = true, .back = true, .brightness = 0xe4, .temperature = 0x64},
+               .auto_levels = {.brightness = 0xfe, .temperature = 0x36}};
+    questions_now(&l, &s);
+    CHECK(knows_all(&l.known) && l.known.auto_known && !l.known.auto_mode, "setup: set by hand, all known");
+
+    uint8_t pid = 0;
+    remote_reads(&l, &s, &pid);
+    for (int k = 0; k < 3; k++) {
+        remote_sends(&l, &s, pid, 0xe1, 0x01);
+        pid = (uint8_t)((pid + 1) & 3);
+    }
+    CHECK(s.in_auto && !l.known.auto_known && !l.known.brightness_known && !l.known.temperature_known,
+          "Auto pressed: Auto and both levels unknown");
+    now_ms += 3000;
+    remote_reads(&l, &s, &pid);
+    CHECK(shows_auto(&l.known), "the remote's read should say Auto");
+    CHECK(knows_all(&l.known) && known_true(&l.known, &s.lamp), "the remote's read should teach Auto's levels");
+
+    /* The remote's temperature in Auto: the brightness went back, asked once it's quiet. */
+    remote_reads(&l, &s, &pid);
+    uint32_t last = now_ms;
+    for (int k = 0; k < 3; k++) {
+        remote_sends(&l, &s, pid, 0xc3, 0x30);
+        pid = (uint8_t)((pid + 1) & 3);
+        last = now_ms - 100;
+    }
+    CHECK(!s.in_auto && s.lamp.brightness == 0xe4, "the sim: the temperature should end Auto");
+    CHECK(l.known.auto_known && !l.known.auto_mode && !l.known.brightness_known && l.known.temperature_known,
+          "a temperature frame in Auto: not in Auto, brightness unknown");
+    halo_link_tx_t tx;
+    now_ms = last + 2000;
+    CHECK(!halo_link_query_due(&l, now_ms) && !next_tx(&l, &tx), "asked while the remote may still talk");
+    remote_sends(&l, &s, pid, 0xff, 0x00);   /* the remote again: the wait starts over */
+    pid = (uint8_t)((pid + 1) & 3);
+    last = now_ms - 100;
+    now_ms = last + 4999;
+    CHECK(!halo_link_query_due(&l, now_ms), "asked 4999 ms after the remote's last frame");
+    now_ms = last + 5000;
+    CHECK(halo_link_query_due(&l, now_ms), "not asked once the remote was quiet 5 s");
+    unsigned questions = questions_now(&l, &s);
+    CHECK(questions == 2 && knows_all(&l.known) && known_true(&l.known, &s.lamp) && l.known.lamp.brightness == 0xe4,
+          "asking should read the brightness it went back to (%u questions)", questions);
+
+    /* Auto again, then the dial: the temperature went back, asked once it's quiet. */
+    remote_reads(&l, &s, &pid);
+    for (int k = 0; k < 3; k++) {
+        remote_sends(&l, &s, pid, 0xe1, 0x01);
+        pid = (uint8_t)((pid + 1) & 3);
+    }
+    now_ms += 3000;
+    remote_reads(&l, &s, &pid);
+    CHECK(shows_auto(&l.known) && known_true(&l.known, &s.lamp), "Auto again: read by the remote");
+    remote_reads(&l, &s, &pid);
+    remote_sends(&l, &s, pid, 0xc5, 0xcf);
+    last = now_ms - 100;
+    CHECK(!s.in_auto && s.lamp.temperature == 0x30, "the sim: the dial should end Auto");
+    CHECK(l.known.auto_known && !l.known.auto_mode && !l.known.temperature_known && l.known.brightness_known,
+          "the dial in Auto: not in Auto, temperature unknown");
+    now_ms = last + 4999;
+    CHECK(!next_tx(&l, &tx), "asked before the remote was quiet");
+    now_ms = last + 5000;
+    questions = questions_now(&l, &s);
+    CHECK(questions == 2 && knows_all(&l.known) && known_true(&l.known, &s.lamp) && l.known.lamp.temperature == 0x30,
+          "asking should read the temperature it went back to (%u questions)", questions);
+    now_ms += 60000;
+    CHECK(questions_now(&l, &s) == 0, "asked again with everything known");
+}
+
+/* A favourite's levels aren't in its frames, and the remote doesn't read the
+ * lamp after it: the lamp is asked once the remote is quiet. The frames are the
+ * bench's, from front only to the favourite with both lights.
+ */
+static void test_favourite_asks_when_quiet(void)
+{
+    halo_link_config_t c = with_query();
+    c.quiet_ms = 5000;
+    halo_link_t l;
+    halo_link_init(&l, &c, 42);
+    sim_t s = {.answers = true,
+               .lamp = {.power = true, .front = true, .back = false, .brightness = 0xfe, .temperature = 0x36},
+               .fav = {.brightness = 0xa0, .temperature = 0x50}};
+    questions_now(&l, &s);
+    CHECK(knows_all(&l.known), "setup: all known");
+
+    uint8_t pid = 0;
+    remote_reads(&l, &s, &pid);
+    static const uint8_t press[][2] = {{0xc3, 0x36}, {0xc5, 0xfe}, {0xd1, 0x00}, {0xd1, 0x00},
+                                       {0xc9, 0xf9}, {0xc9, 0xe0}, {0xc9, 0xe0}};
+    for (unsigned k = 0; k < sizeof press / sizeof press[0]; k++) {
+        remote_sends(&l, &s, pid, press[k][0], press[k][1]);
+        pid = (uint8_t)((pid + 1) & 3);
+    }
+    uint32_t last = now_ms - 100;
+    CHECK(l.known.lights_known && l.known.lamp.front && l.known.lamp.back && !l.known.brightness_known &&
+              !l.known.temperature_known && l.known.auto_known && !l.known.auto_mode,
+          "after the favourite: lights both, levels unknown, not in Auto");
+    halo_link_tx_t tx;
+    now_ms = last + 4999;
+    CHECK(!next_tx(&l, &tx), "asked before the remote was quiet");
+    now_ms = last + 5000;
+    unsigned questions = questions_now(&l, &s);
+    CHECK(questions == 2 && knows_all(&l.known) && known_true(&l.known, &s.lamp) &&
+              l.known.lamp.brightness == 0xa0 && l.known.lamp.temperature == 0x50,
+          "the favourite's levels should be read (%u questions)", questions);
+    now_ms += HALO_LINK_QUERY_CAP_MS;
+    CHECK(questions_now(&l, &s) == 0, "asked again with everything known");
+}
+
 static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_done, const char *name)
 {
     halo_link_t l;
@@ -722,7 +988,7 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
                 flags & 0x04 ? (uint8_t)(HALO_BRIGHTNESS_MIN + test_rand() % 179) : (uint8_t)(test_rand() % 101);
             halo_esb_frame_t f = {.address = LAMP, .length = 2, .payload = {flags, value}};
             sim_remote(&s, f.payload);
-            cancelled += halo_link_heard(&l, &f) == HALO_LINK_CANCELLED;
+            cancelled += halo_link_heard(&l, &f, now_ms) == HALO_LINK_CANCELLED;
             promised = false;
         } else if (r < 0.355) {
             now_ms += 4000;   /* a quiet spell: the lamp needs waking again */
@@ -734,7 +1000,7 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
                     uint8_t value = (uint8_t)(HALO_BRIGHTNESS_MIN + test_rand() % 179);
                     halo_esb_frame_t f = {.address = LAMP, .length = 2, .payload = {0xc5, value}};
                     sim_remote(&s, f.payload);
-                    cancelled += halo_link_heard(&l, &f) == HALO_LINK_CANCELLED;
+                    cancelled += halo_link_heard(&l, &f, now_ms) == HALO_LINK_CANCELLED;
                     promised = false;
                     if (!halo_link_pending(&l)) {
                         continue;
@@ -949,7 +1215,7 @@ static void test_pid_follows_the_remote(void)
     settle(&l, &s, &t, 10000);
     for (uint8_t pid = 0; pid < 4; pid++) {
         halo_esb_frame_t poll = {.address = LAMP, .pid = pid, .length = 2, .payload = {0xff, 0x00}};
-        CHECK(halo_link_heard(&l, &poll) == HALO_LINK_NONE, "the remote's wake-up changed state");
+        CHECK(halo_link_heard(&l, &poll, now_ms) == HALO_LINK_NONE, "the remote's wake-up changed state");
         t.brightness = (uint8_t)(0xa1 + pid);
         halo_link_set_target(&l, &t);
         halo_link_tx_t tx;
@@ -990,7 +1256,7 @@ static void test_copies_and_targets(void)
     halo_link_result(&l, sim_receive(&s, &tx.frame));
     halo_esb_frame_t dial = {.address = LAMP, .pid = 1, .length = 2, .payload = {0xc5, 0x60}};
     sim_remote(&s, dial.payload);
-    CHECK(halo_link_heard(&l, &dial) == HALO_LINK_CANCELLED, "the remote didn't cancel the copies");
+    CHECK(halo_link_heard(&l, &dial, now_ms) == HALO_LINK_CANCELLED, "the remote didn't cancel the copies");
     CHECK(!next_tx(&l, &tx), "copies still going out after the remote took over");
     CHECK(s.lamp.brightness == 0x60, "the remote's change was undone");
 }
@@ -1017,6 +1283,9 @@ int main(void)
     test_query_stale_answers();
     test_heard_remote_questions();
     test_query_yields_to_target();
+    test_auto_from_answers();
+    test_auto_from_the_remote();
+    test_favourite_asks_when_quiet();
     test_soak(&cfg, false, 1000, "one frame per state");
     test_soak(&remote_cfg, true, 300, "like the remote, lamp as on the bench");
     halo_link_config_t asking = with_query();

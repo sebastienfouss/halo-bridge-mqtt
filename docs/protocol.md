@@ -54,11 +54,14 @@ next zero after any error.
 
 A STATE carries an event (SYNC, DONE, FAILED, REMOTE, CANCELLED) and what is
 known about the lamp, field by field (lights, brightness, temperature, each
-known or not). The C3 sends HELLO_REQ every 2 s until the radio is online and
-has sent a STATE.
+known or not). Since 2026-12-28, bit `0x20` of its lights byte says the lamp is
+in Auto. It is set only when the lamp said so and nothing since may have ended
+it (`lib/wire/src/halo_wire.c`). The wire version did not change: an older C3
+ignores the bit, and an older S3 never sets it. The C3 sends HELLO_REQ every 2 s
+until the radio is online and has sent a STATE.
 
-The fix did not change this protocol. When the S3 learns the lamp's state by
-asking it (see below), it reports a SYNC.
+When the S3 learns the lamp's state by asking it (see below), it reports a
+SYNC.
 
 ## The lamp's radio frames
 
@@ -107,12 +110,16 @@ Once asked, the lamp puts 2 bytes in its ACKs (`lib/link/src/halo_link.c`):
 
 | First byte | Second byte |
 |---|---|
-| `FA` | Lights: `0x80` power, `0x10` back, `0x08` front; `0x60` always set, low bits 0 |
+| `FA` | Lights: `0x80` power, `0x10` back, `0x08` front; the mode in `0x60` (below); low bits 0 |
 | `FB` | Brightness, raw, same scale as the frames |
 | `FC` | Colour temperature, 0 to 100, same scale as the frames |
 
 `FA` values seen: `F8` both lights, `E8` front, `F0` back, and `78`, `68`, `70`
 for the same lights with the lamp off. The lamp answers while off too.
+
+Bits `0x60` of `FA` give the mode (bench, 2026-12-28): `11` set by hand (`F8`,
+`E8`, `F0`), `01` in Auto (`B8`, `A8`), `10` after a favourite (`D8`). `00` was
+never seen.
 
 The answers come one frame late. `FA` comes in the ACKs of `FE 00` and
 `FD 00`, `FC` in the ACK of the frame after `FE 00`, `FB` in the ACK of the
@@ -122,6 +129,48 @@ state.
 
 v1.0.0's `halo_esb_is_ack()` only accepted empty ACKs, so an ACK carrying data
 counted as missing. The fix accepts both.
+
+### Auto and favourite
+
+Measured with the sniffer build on 2026-12-28 (`halo-loxone/pas-a-pas.md` has
+each step):
+
+- **Auto starts** with the remote's Auto button: `E1 01`, 3 times. The lamp sets
+  both levels itself and blinks slowly once. On the bench it went from 56 % to
+  100 %, and from 2700 K to 3700 K. About 3.1 s later the remote reads the lamp,
+  and `FA` says Auto (`B8`). In Auto the lamp still answers `FB` and `FC` with
+  the levels it shows.
+- **No frame says Auto ended.** A brightness or temperature frame ends it,
+  whether it comes from the remote or from the bridge, and so does a favourite.
+  `FA` then reads `F8` or `D8`. On the way out, the lamp puts the other level
+  back to its value before Auto: after a temperature frame, the brightness went
+  from 100 % back to 94 % (93 % before Auto). The temperature after a brightness
+  frame was not measured. A zone change sent from the bridge is a brightness
+  frame, so it ends Auto too.
+- **Favourite:** the remote sends `C3 36`, `C5 FE`, `D1 00` twice, `C9 F9`, then
+  `C9 E0` twice. From Auto it sends `D1 01` and `C9 E0` instead. The first two
+  are ordinary temperature and brightness frames for both lights. On the bench
+  they carried 3700 K and 100 %, the levels the lamp showed afterwards, though
+  the lamp had been at 3000 K and 94 % before. So the remote seems to keep the
+  favourite's zones and levels and send them as ordinary frames, followed by
+  frames with FAVOURITE set (`C9`) whose values (`F9`, `E0`) are not levels.
+  Only one favourite was tried (both lights, 100 %, 3700 K, the same levels
+  Auto picked), so this is not proven. The lamp then reports the favourite
+  mode in `FA` (`D8`). The remote does not read the lamp afterwards. The
+  bridge drops what it knows of the levels on a FAVOURITE frame, and with no
+  question asked they stayed unknown for 2 minutes.
+
+What the bridge does (`lib/link/src/halo_link.c`):
+- It shows Auto only once the lamp has said so in `FA`. A brightness, temperature
+  or favourite frame ends it. After any other frame, Auto is unknown until the
+  lamp says again.
+- When its own frame ends Auto, it then sends the target's other level, so the
+  lamp ends up as the command said. On the bench, a temperature change from the
+  page kept the lamp at 100 %, with no dip anyone could see.
+- When the remote's frames leave something unknown (Auto, the levels after a
+  favourite, the level Auto put back), it asks the lamp once the remote has been quiet for
+  5 s (`QUIET_MS` in `s3/components/radio/src/radio.c`). It never asks before
+  the remote's own read.
 
 ## What the remote does
 

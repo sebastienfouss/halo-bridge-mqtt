@@ -355,6 +355,11 @@ bool HaloBridge::apply_level(int field, int value) {
   return true;
 }
 
+// Added 2026-12-28. The S3 sends Auto only when the lamp said so (halo_wire.c).
+bool HaloBridge::lamp_auto() const {
+  return this->online_ && this->address_ && this->synced_ && this->reported_.auto_known && this->reported_.auto_mode;
+}
+
 void HaloBridge::start_pairing() {
   if (!this->online_) {
     this->set_status_("pairing needs the radio online");

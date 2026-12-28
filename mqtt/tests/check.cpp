@@ -14,6 +14,7 @@ halo_lamp_t want_{};
 int sent_kelvin_=0;
 int observed(int field) const;
 bool apply_level(int field,int value);
+bool lamp_auto() const;  // Added 2026-12-28
 void ack(){reported_={want_,true,true,true};dirty_=false;}
 };
 int main(){
@@ -42,7 +43,12 @@ int main(){
  b.reported_.lamp.temperature=halo_levels::step_for_kelvin(5000);assert(b.observed(3)==5000);  // the remote moved it
  b.apply_level(2,0);b.ack();assert(!b.observed(0)&&!b.observed(1)&&!b.observed(2));
  b.apply_level(2,65);b.ack();assert(b.observed(0)==1&&b.observed(1)==0);
+ // Added 2026-12-28: Auto only when the lamp said so, and only while the bridge is up.
+ assert(!b.lamp_auto());
+ b.reported_.auto_mode=true;assert(!b.lamp_auto());
+ b.reported_.auto_known=true;assert(b.lamp_auto());
+ b.synced_=false;assert(!b.lamp_auto());b.synced_=true;
  b.pairing_=true;assert(!b.apply_level(1,1));
- b.online_=false;assert(b.observed(0)==-1);
+ b.online_=false;assert(b.observed(0)==-1&&!b.lamp_auto());
  puts("OK");
 }

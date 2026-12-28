@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): send like the remote, ask the lamp after boot, optional sniffer. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): send like the remote, ask the lamp after boot and once the remote is quiet, optional sniffer. */
 #include "radio.h"
 
 #include <stdatomic.h>
@@ -51,6 +51,10 @@
  * less and less often.
  */
 #define QUERY_RETRY_MS 30000u
+/* After the remote leaves something unknown (a favourite's levels, Auto), ask
+ * once it has been quiet this long: it reads the lamp itself ~3 s after an Auto press.
+ */
+#define QUIET_MS 5000u
 
 #define TASK_STACK    6144
 #define TASK_CORE     1
@@ -165,7 +169,8 @@ static void configure(const radio_config_t *c)
                               .copy_gap_ms = COPY_GAP_MS,
                               .wake_lead_ms = WAKE_LEAD_MS,
                               .wake_idle_ms = WAKE_IDLE_MS,
-                              .query_retry_ms = QUERY_RETRY_MS};
+                              .query_retry_ms = QUERY_RETRY_MS,
+                              .quiet_ms = QUIET_MS};
     if (c->address != lamp_link.cfg.address) {
         halo_link_init(&lamp_link, &cfg, esp_random());
         has_tx = false;
@@ -194,7 +199,7 @@ static void handle(const cmd_t *c)
         state_fn(HALO_LINK_NONE, &lamp_link.known);
         break;
     case CMD_HEARD:
-        report_link(halo_link_heard(&lamp_link, &c->frame));
+        report_link(halo_link_heard(&lamp_link, &c->frame, now_ms()));
         if (has_tx && !halo_link_pending(&lamp_link)) {
             has_tx = false;   /* the remote took over during the retry gap */
         }

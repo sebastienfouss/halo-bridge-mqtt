@@ -131,8 +131,8 @@ std::string state_json(const State &s) {
   char buf[160];
   std::string out;
   out.reserve(300);
-  snprintf(buf, sizeof buf, "{\"front\":%d,\"back\":%d,\"brightness\":%d,\"temperature\":%d,\"radio\":%s,", s.front,
-           s.back, s.brightness, s.temperature, s.radio ? "true" : "false");
+  snprintf(buf, sizeof buf, "{\"front\":%d,\"back\":%d,\"brightness\":%d,\"temperature\":%d,\"auto\":%s,\"radio\":%s,",
+           s.front, s.back, s.brightness, s.temperature, s.auto_mode ? "true" : "false", s.radio ? "true" : "false");
   out += buf;
   append_string(out, "status", s.status);
   out += ",\"mqtt\":";

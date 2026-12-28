@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): whether the lamp is in Auto. */
 /* What the lamp looks like, and how much of that we actually know. */
 #pragma once
 #include <stdbool.h>
@@ -25,6 +25,11 @@ typedef struct {
     bool lights_known;      /* power, front, back */
     bool brightness_known;  /* false after boot, auto mode or a favourite */
     bool temperature_known;
+    /* Auto: only the lamp can say (docs/protocol.md), so it's shown only when it
+     * did, and nothing since may have ended it.
+     */
+    bool auto_known;
+    bool auto_mode;
 } halo_known_t;
 
 #ifdef __cplusplus

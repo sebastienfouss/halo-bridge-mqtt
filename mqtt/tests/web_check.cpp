@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Added 2026-12-27: the web API's parsing and JSON, without ESPHome.
+// Added 2026-12-27: the web API's parsing and JSON, without ESPHome. 2026-12-28: Auto.
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -51,12 +51,12 @@ int main() {
   s.user = "admin";
   s.default_password = true;
   assert(state_json(s) ==
-         "{\"front\":-1,\"back\":-1,\"brightness\":-1,\"temperature\":-1,\"radio\":false,"
+         "{\"front\":-1,\"back\":-1,\"brightness\":-1,\"temperature\":-1,\"auto\":false,\"radio\":false,"
          "\"status\":\"waiting for the radio\",\"mqtt\":false,\"rssi\":null,\"address\":\"\","
          "\"pairing\":false,\"uptime\":0,\"user\":\"admin\",\"default_password\":true}");
-  s = {1, 0, 72, 4025, true, "lamp didn't \"answer\"\n", true, true, -71, 0x1A2B3C4Du, true, 4210, "admin", false};
+  s = {1, 0, 72, 4025, true, true, "lamp didn't \"answer\"\n", true, true, -71, 0x1A2B3C4Du, true, 4210, "admin", false};
   assert(state_json(s) ==
-         "{\"front\":1,\"back\":0,\"brightness\":72,\"temperature\":4025,\"radio\":true,"
+         "{\"front\":1,\"back\":0,\"brightness\":72,\"temperature\":4025,\"auto\":true,\"radio\":true,"
          "\"status\":\"lamp didn't \\\"answer\\\"\\u000a\",\"mqtt\":true,\"rssi\":-71,\"address\":\"1A2B3C4D\","
          "\"pairing\":true,\"uptime\":4210,\"user\":\"admin\",\"default_password\":false}");
   s.address = 0xAu;

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Modified 2026-12-28 (halo-bridge-mqtt): STATE says when the lamp is in Auto. */
 #include <stdio.h>
 #include <string.h>
 
@@ -267,6 +268,18 @@ static void test_payloads(void)
         check_len(&m, "state");
         CHECK(halo_wire_get_state(&m, &s2) && !memcmp(&s, &s2, sizeof s), "state %d", bits);
     }
+
+    /* Auto goes over only when the lamp said so: unknown and set by hand both read as not Auto. */
+    halo_wire_state_t a = {.event = HALO_WIRE_EVENT_SYNC, .known = {.auto_known = true, .auto_mode = true}}, a2;
+    halo_wire_put_state(&m, &a);
+    CHECK(m.payload[1] == 0x20 && halo_wire_get_state(&m, &a2) && a2.known.auto_known && a2.known.auto_mode,
+          "Auto lost: lights byte %02X", m.payload[1]);
+    a.known.auto_mode = false;
+    halo_wire_put_state(&m, &a);
+    CHECK(m.payload[1] == 0 && halo_wire_get_state(&m, &a2) && !a2.known.auto_mode, "set by hand read as Auto");
+    a.known = (halo_known_t){.auto_mode = true};
+    halo_wire_put_state(&m, &a);
+    CHECK(m.payload[1] == 0, "Auto sent though not known");
 
     halo_wire_heard_t d = {.address = 0x02040608u, .pid = 3, .payload = {0xc5, 0x4c}, .offset_khz = -120}, d2;
     halo_wire_put_heard(&m, &d);

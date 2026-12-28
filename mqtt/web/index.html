@@ -40,6 +40,7 @@ button:disabled{opacity:.45;cursor:default}
 .reg{display:block;margin-top:22px}
 .reg div{display:flex;justify-content:space-between;align-items:baseline}
 .reg output{font-size:1.6rem;font-weight:300;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;background:var(--lum);color:#1a1510;font-size:.75rem;font-weight:650;vertical-align:2px}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent}
 input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--piste,var(--relief))}
 input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:var(--piste,var(--relief))}
@@ -124,9 +125,9 @@ ol.etapes li{display:list-item;border:0;padding:3px 0}
     <button data-zone="back" id="bBack" aria-pressed="false"><b data-t="bArriere">Arrière</b><span>inconnu</span></button>
   </div>
   <button id="off" data-t="off">Tout éteindre</button>
-  <label class="reg"><div><span data-t="lum">Luminosité</span><output id="oBri">—</output></div>
+  <label class="reg"><div><span><span data-t="lum">Luminosité</span><span class="badge" id="bAuto" data-t="auto" hidden>Auto</span></span><output id="oBri">—</output></div>
     <input type="range" id="bri" min="1" max="100" value="50"></label>
-  <label class="reg"><div><span data-t="teinte">Teinte, du chaud au froid</span><output id="oTemp">—</output></div>
+  <label class="reg"><div><span><span data-t="teinte">Teinte, du chaud au froid</span><span class="badge" id="tAuto" data-t="auto" hidden>Auto</span></span><output id="oTemp">—</output></div>
     <input type="range" id="temp" min="2700" max="6500" step="100" value="4000"></label>
 </section>
 
@@ -239,6 +240,7 @@ fr:{
  connexion:'Connexion…',demo:"Mode démo : aucune lampe n'est pilotée.",scene:"Vue de profil : la lampe sur l'écran, le bureau et le mur",
  svgAvant:'avant',svgArriere:'arrière',note:"État d'après le pont : ce qu'il a envoyé ou entendu, et les réponses de la lampe.",
  bAvant:'Avant',bArriere:'Arrière',off:'Tout éteindre',lum:'Luminosité',teinte:'Teinte, du chaud au froid',
+ auto:'Auto',
  tTitre:'Test guidé',tIntro:'Dix commandes, une à la fois. Tu dis ce que tu vois, la page note le résultat.',
  tAvant:'Avant de commencer, avec la télécommande : avant seul, puis un cran de molette.',tGo:'Commencer le test',
  tEnvoye:'Envoyé :',tStop:'Arrêter le test',tCopie:'Copie le rapport, par exemple pour un signalement.',tRapport:'Rapport du test',
@@ -300,6 +302,7 @@ en:{
  connexion:'Connecting…',demo:'Demo mode: no lamp is being controlled.',scene:'Side view: the lamp on the monitor, the desk and the wall',
  svgAvant:'front',svgArriere:'back',note:'State as the bridge knows it: what it sent or heard, and what the lamp answered.',
  bAvant:'Front',bArriere:'Back',off:'All off',lum:'Brightness',teinte:'Colour temperature, warm to cool',
+ auto:'Auto',
  tTitre:'Guided test',tIntro:'Ten commands, one at a time. You say what you see, and the page records the result.',
  tAvant:'Before you start, with the remote: front only, then one notch of the dial.',tGo:'Start the test',
  tEnvoye:'Sent:',tStop:'Stop the test',tCopie:'Copy the report, for example for an issue.',tRapport:'Test report',
@@ -416,7 +419,7 @@ function choisirLangue(l){
 document.querySelectorAll('[data-langue]').forEach(b=>b.onclick=()=>choisirLangue(b.dataset.langue));
 
 /* ---------- API ---------- */
-const sim={front:1,back:0,brightness:72,temperature:4000,radio:true,status:'ready',mqtt:true,rssi:-61,address:'1A2B3C4D',pairing:false,uptime:4210,user:'admin',default_password:location.search.includes('mdp')};
+const sim={front:1,back:0,brightness:72,temperature:4000,auto:location.search.includes('auto'),radio:true,status:'ready',mqtt:true,rssi:-61,address:'1A2B3C4D',pairing:false,uptime:4210,user:'admin',default_password:location.search.includes('mdp')};
 const simMqtt={broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:false};
 async function lire(){
   if(DEMO){sim.uptime++;return {...sim,brightness:sim.front||sim.back?sim.brightness:0};}
@@ -444,6 +447,7 @@ function simuler(chemin,p){
   setTimeout(()=>{
     for(const k in p)sim[k]=Number(p[k]);
     if('brightness'in p&&!sim.front&&!sim.back)sim.front=1;
+    sim.auto=false;   /* a zone, the brightness or the temperature ends Auto, as on the bench */
   },250);
 }
 async function envoyer(params,nom){
@@ -507,6 +511,9 @@ function dessiner(){
   const utilisable=enLigne&&S.radio&&!!S.address&&!S.pairing;
   for(const id of ['bFront','bBack','off','bri'])$(id).disabled=!utilisable;
   $('temp').disabled=!utilisable||!allume;
+  /* Added 2026-12-28: only when the lamp said so (S.auto), never guessed. */
+  const auto=enLigne&&S.auto===true;
+  $('bAuto').hidden=$('tAuto').hidden=!auto;
   if(glisse!=='bri'){if(bri>0)$('bri').value=bri;$('oBri').textContent=bri>0?bri+' %':t(bri===0?'briOff':'inconnue');}
   if(glisse!=='temp'){if(k>0)$('temp').value=k;$('oTemp').textContent=k>0?k+' K':t('inconnue');}
   $('iAdr').textContent=S.address||t('aucune');
