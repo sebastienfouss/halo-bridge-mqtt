@@ -292,6 +292,7 @@ void HaloBridge::request(Zone zone, bool on, float brightness, float mireds) {
     return;
   }
   this->zone_on_[zone] = on;
+  this->want_.auto_mode = false;  // Added 2026-12-28: a change takes the lamp out of Auto
   // The lamp has one brightness and one temperature: the light just changed sets
   // them for both. Turning one off sends them too, so until we know the lamp's,
   // take that light's (HA keeps them while it's off).
@@ -308,10 +309,11 @@ void HaloBridge::request(Zone zone, bool on, float brightness, float mireds) {
   this->dirty_ = true;
 }
 
-// Modified 2026-12-27. 0 front, 1 rear, 2 brightness, 3 kelvin.
+// Modified 2026-12-27, 2026-12-28. 0 front, 1 rear, 2 brightness, 3 kelvin, 4 Auto.
 int HaloBridge::observed(int field) const {
   if (!this->online_ || !this->address_ || !this->synced_) return -1;
   const auto &k = this->reported_;
+  if (field == 4) return k.auto_known ? k.lamp.power && k.lamp.auto_mode : -1;  // only as the lamp said it
   if (field == 3) {
     if (!k.temperature_known) return -1;
     // Modified 2026-12-27: what was sent, or the roundest value of the lamp's step (halo_levels.h).
@@ -336,6 +338,10 @@ bool HaloBridge::apply_level(int field, int value) {
     if (!k.temperature_known) w.temperature = halo_temperature_from_mired(250);
   }
   if (field < 2) this->zone_on_[field] = value != 0;
+  // Added 2026-12-28. Auto with the zones lit now; Auto while off was never seen. Any other
+  // command takes the lamp out of Auto, as the lamp itself does with the remote's.
+  if (field == 4 && value && !this->zone_on_[0] && !this->zone_on_[1]) return false;
+  w.auto_mode = field == 4 && value;
   if (field == 2) {
     if (!value) this->zone_on_ = {};
     else {
@@ -357,7 +363,7 @@ bool HaloBridge::apply_level(int field, int value) {
 
 // Added 2026-12-28. The S3 sends Auto only when the lamp said so (halo_wire.c).
 bool HaloBridge::lamp_auto() const {
-  return this->online_ && this->address_ && this->synced_ && this->reported_.auto_known && this->reported_.auto_mode;
+  return this->online_ && this->address_ && this->synced_ && this->reported_.auto_known && this->reported_.lamp.auto_mode;
 }
 
 void HaloBridge::start_pairing() {

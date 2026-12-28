@@ -6,7 +6,7 @@ Changes in halo-bridge-mqtt since
 
 ## Unreleased
 
-### Auto shown on the web page, and the lamp read again after a favourite (2026-12-28)
+### Auto: shown on the web page, MQTT `auto/state` and `auto/set`; the lamp read again after a favourite (2026-12-28)
 
 Measured with the sniffer build first; see "Auto and favourite" in
 [docs/protocol.md](docs/protocol.md).
@@ -15,8 +15,7 @@ Measured with the sniffer build first; see "Auto and favourite" in
   `FA` answer says Auto (`01`), set by hand (`11`) or favourite (`10`). The S3
   shows Auto only once the lamp has said so, and only until a brightness,
   temperature or favourite frame ends it; after any other frame it is unknown.
-  STATE sets bit `0x20` of its lights byte while that holds. The wire version is
-  unchanged. Files: `lib/lamp/include/halo_lamp.h`, `lib/link/`,
+  STATE carries it (see below). The wire version is unchanged. Files: `lib/lamp/include/halo_lamp.h`, `lib/link/`,
   `lib/wire/src/halo_wire.c`.
 - **S3: asks once the remote is quiet.** When the remote's frames leave
   something unknown (Auto, the levels after a favourite, the level Auto put back), the
@@ -30,7 +29,15 @@ Measured with the sniffer build first; see "Auto and favourite" in
   tab, in French and English. `/api/state` gains `"auto"`. Files:
   `mqtt/components/halo_bridge/`, `mqtt/components/halo_web/`,
   `mqtt/web/index.html`.
-- No MQTT topic or command for Auto or favourite.
+- **MQTT `auto/state` and `auto/set`.** `auto/state`: `1`, `0`, `-1` unknown,
+  retained like the other states. `auto/set` = `1` puts the lamp in Auto with
+  the zones lit now (ignored when both are off), `0` takes it out at the
+  levels it shows. The S3 sends the remote's Auto frame (`E1 01`, or `E0 01`
+  with the front only), then asks the lamp 5 s later. STATE now also says
+  whether Auto is known (bit `0x10`), and SET asks for Auto (bit `0x20`).
+  Files: `lib/lamp/src/halo_payload.c`, `lib/link/`, `lib/wire/`,
+  `mqtt/components/halo_bridge/`, `mqtt/components/halo_mqtt/`.
+- No command for favourite.
 - Tests: `test/test_link.c` (a simulated lamp with Auto and favourite, the
   bench's frames), `test/test_wire.c`, `mqtt/tests/`.
 

@@ -54,11 +54,14 @@ next zero after any error.
 
 A STATE carries an event (SYNC, DONE, FAILED, REMOTE, CANCELLED) and what is
 known about the lamp, field by field (lights, brightness, temperature, each
-known or not). Since 2026-12-28, bit `0x20` of its lights byte says the lamp is
-in Auto. It is set only when the lamp said so and nothing since may have ended
-it (`lib/wire/src/halo_wire.c`). The wire version did not change: an older C3
-ignores the bit, and an older S3 never sets it. The C3 sends HELLO_REQ every 2 s
-until the radio is online and has sent a STATE.
+known or not). Since 2026-12-28 it also carries Auto: bit `0x10` of its lights
+byte says Auto is known, bit `0x20` that the lamp is in Auto. Auto counts as
+known only once the lamp has said so, and only until something may have changed
+it. In SET, bit `0x20` of the lights byte asks for Auto
+(`lib/wire/src/halo_wire.c`). The wire version did not change. An older C3
+ignores these bits. An older S3 never sets them, so Auto reads as unknown, and
+it ignores the request. The C3 sends HELLO_REQ every 2 s until the radio is
+online and has sent a STATE.
 
 When the S3 learns the lamp's state by asking it (see below), it reports a
 SYNC.
@@ -101,8 +104,9 @@ From `lib/lamp/include/halo_payload.h` and `halo_lamp.h`:
   temperature 21 (5025 K); `835E` is on, back, temperature 94 (2801 K).
 - `FF 00`, `FE 00` and `FD 00` carry no state (flags `0xFD` or more, value 0):
   the remote sends them to wake the lamp up and to ask it what it shows.
-- The bridge only sends brightness and temperature frames. Auto and favourite
-  stay with the remote.
+- The bridge sends brightness and temperature frames, and, since 2026-12-28,
+  Auto exactly as the remote does (`E1 01` or `E0 01`, lit, value 1). Favourite
+  stays with the remote.
 
 ### Data in the lamp's ACKs
 
@@ -164,6 +168,12 @@ What the bridge does (`lib/link/src/halo_link.c`):
 - It shows Auto only once the lamp has said so in `FA`. A brightness, temperature
   or favourite frame ends it. After any other frame, Auto is unknown until the
   lamp says again.
+- On request (`auto/set` = `1`), it sends the remote's Auto frame with the
+  lights lit now, 3 copies as for a state, then asks the lamp 5 s later.
+  On the bench, the lamp blinked slowly once and answered `FA B8`, or `FA A8`
+  with the front only. It sends nothing if the lamp already said it is in
+  Auto, and refuses Auto while the lamp is off: never seen. `auto/set` = `0`
+  sends a brightness frame at the level the lamp shows.
 - When its own frame ends Auto, it then sends the target's other level, so the
   lamp ends up as the command said. On the bench, a temperature change from the
   page kept the lamp at 100 %, with no dip anyone could see.

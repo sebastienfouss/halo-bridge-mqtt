@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Added 2026-12-27: halo_mqtt keeps the topics and checks of the YAML lambdas it replaced.
+// Modified 2026-12-28: auto/set and auto/state.
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -12,13 +13,16 @@ using namespace esphome::halo_mqtt;
 int main() {
   // Same topics, fields and ranges as the four on_message lambdas.
   const SetTopic want[] = {{"front/set", 0, 0, 1}, {"back/set", 1, 0, 1}, {"brightness/set", 2, 0, 100},
-                           {"temperature/set", 3, 2700, 6500}};
+                           {"temperature/set", 3, 2700, 6500}, {"auto/set", 4, 0, 1}};
+  static_assert(sizeof want / sizeof want[0] == SET_TOPIC_COUNT, "a command topic without its check");
   for (size_t i = 0; i < SET_TOPIC_COUNT; i++) {
     assert(strcmp(SET_TOPICS[i].suffix, want[i].suffix) == 0);
     assert(SET_TOPICS[i].field == want[i].field && SET_TOPICS[i].lo == want[i].lo && SET_TOPICS[i].hi == want[i].hi);
   }
   // Same states, in the same order, as the interval lambda.
-  const char *states[] = {"front/state", "back/state", "brightness/state", "temperature/state", "radio", "radio/status"};
+  const char *states[] = {"front/state", "back/state", "brightness/state", "temperature/state", "radio", "radio/status",
+                          "auto/state"};
+  static_assert(sizeof states / sizeof states[0] == STATE_TOPIC_COUNT, "a state topic without its check");
   for (size_t i = 0; i < STATE_TOPIC_COUNT; i++)
     assert(strcmp(STATE_TOPICS[i], states[i]) == 0);
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): the Auto frame. */
 #include <stdio.h>
 
 #include "check.h"
@@ -29,6 +29,16 @@ static void test_encode_matches_lamp(void)
     }
 }
 
+/* Auto as the remote sent it on 2026-12-28: E1 01 with both lights, E0 01 with front only. */
+static void test_encode_auto(void)
+{
+    uint8_t out[2] = {0};
+    halo_payload_t both = {HALO_PAYLOAD_AUTO, true, true, true, 1}, front = {HALO_PAYLOAD_AUTO, true, true, false, 1};
+    CHECK(halo_payload_encode(&both, out) && out[0] == 0xe1 && out[1] == 0x01, "Auto, both: %02X%02X", out[0], out[1]);
+    CHECK(halo_payload_encode(&front, out) && out[0] == 0xe0 && out[1] == 0x01, "Auto, front: %02X%02X", out[0],
+          out[1]);
+}
+
 static void test_encode_rejects(void)
 {
     uint8_t out[2];
@@ -37,7 +47,8 @@ static void test_encode_rejects(void)
         {BRI, true, true, true, 0x4b},                         /* below the floor */
         {BRI, true, true, true, 0xff},
         {TMP, true, true, true, 101},
-        {HALO_PAYLOAD_AUTO, true, true, true, 1},              /* remote-only */
+        {HALO_PAYLOAD_AUTO, false, true, true, 1},             /* Auto while off: never seen */
+        {HALO_PAYLOAD_AUTO, true, true, true, 2},              /* the remote always sent 1 */
         {HALO_PAYLOAD_FAVOURITE, true, true, true, 0},
     };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
@@ -83,7 +94,10 @@ static void test_round_trip(void)
         for (unsigned value = 0; value < 256; value++) {
             uint8_t in[2] = {(uint8_t)flags, (uint8_t)value}, out[2];
             halo_payload_t p = halo_payload_decode(in);
-            if (halo_payload_encode(&p, out)) {
+            /* Any frame with AUTO decodes as Auto; we only build the remote's, without the other bits. */
+            bool odd_auto = p.kind == HALO_PAYLOAD_AUTO &&
+                            (in[0] & ~(HALO_FLAG_POWER | HALO_FLAG_FRONT | HALO_FLAG_AUTO | HALO_FLAG_BACK));
+            if (!odd_auto && halo_payload_encode(&p, out)) {
                 CHECK(out[0] == in[0] && out[1] == in[1], "%02X%02X re-encoded as %02X%02X", in[0], in[1], out[0],
                       out[1]);
             }
@@ -126,6 +140,7 @@ static void test_scales(void)
 int main(void)
 {
     test_encode_matches_lamp();
+    test_encode_auto();
     test_encode_rejects();
     test_decode_remote();
     test_round_trip();

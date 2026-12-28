@@ -53,7 +53,7 @@ static bool all_known(const halo_known_t *k)
 
 static void auto_unknown(halo_known_t *k)
 {
-    k->auto_known = k->auto_mode = false;
+    k->auto_known = k->lamp.auto_mode = false;
 }
 
 /* What a state frame the lamp shows does to Auto. On the bench a brightness or
@@ -68,7 +68,7 @@ static void auto_after(halo_known_t *k, const halo_payload_t *p)
 {
     bool level = p->power && (p->kind == HALO_PAYLOAD_BRIGHTNESS || p->kind == HALO_PAYLOAD_TEMPERATURE);
     if (level || p->kind == HALO_PAYLOAD_FAVOURITE) {
-        if (level && (k->auto_mode || !k->auto_known)) {
+        if (level && (k->lamp.auto_mode || !k->auto_known)) {
             if (p->kind == HALO_PAYLOAD_BRIGHTNESS) {
                 k->temperature_known = false;
             } else {
@@ -76,8 +76,8 @@ static void auto_after(halo_known_t *k, const halo_payload_t *p)
             }
         }
         k->auto_known = true;
-        k->auto_mode = false;
-    } else if (k->auto_mode) {
+        k->lamp.auto_mode = false;
+    } else if (k->lamp.auto_mode) {
         auto_unknown(k);
     }
 }
@@ -116,6 +116,21 @@ static bool plan(const halo_link_t *l, halo_payload_t *p)
         p->power = false;
         return true;
     }
+    if (t->auto_mode) {
+        /* Lights first, with a brightness frame: an Auto frame changing them was never seen. Then
+         * Auto like the remote, unless the lamp said it's in Auto. Once ours is through, only the
+         * lamp can say whether it took it.
+         */
+        if (!lights) {
+            return true;
+        }
+        if (k->auto_known ? k->lamp.auto_mode : l->auto_sent) {
+            return false;
+        }
+        p->kind = HALO_PAYLOAD_AUTO;
+        p->value = 1;
+        return true;
+    }
     if (!lights || !k->brightness_known || k->lamp.brightness != t->brightness) {
         return true;
     }
@@ -124,7 +139,8 @@ static bool plan(const halo_link_t *l, halo_payload_t *p)
         p->value = t->temperature;
         return true;
     }
-    return false;
+    /* Out of Auto at the levels it shows: a brightness frame ends it (bench). */
+    return k->auto_known && k->lamp.auto_mode;
 }
 
 /* What a state frame tells us. Only a lit lamp shows its brightness and
@@ -137,6 +153,12 @@ static void learn(halo_known_t *k, const halo_payload_t *p)
     k->lamp.front = p->front;
     k->lamp.back = p->back;
     k->lights_known = true;
+    if (p->kind == HALO_PAYLOAD_AUTO) {
+        /* Ours, sent only with the lights the lamp shows. In Auto the lamp sets both levels. */
+        k->brightness_known = k->temperature_known = false;
+        auto_unknown(k);
+        return;
+    }
     if (!p->power) {
         return;
     }
@@ -152,7 +174,13 @@ static void learn(halo_known_t *k, const halo_payload_t *p)
 /* The lamp may or may not show what this frame carries. */
 static void forget(halo_known_t *k, const halo_payload_t *p)
 {
-    if (k->auto_mode) {
+    if (p->kind == HALO_PAYLOAD_AUTO) {
+        /* Sent with the lights the lamp shows, so those stay; it may be in Auto now. */
+        k->brightness_known = k->temperature_known = false;
+        auto_unknown(k);
+        return;
+    }
+    if (k->lamp.auto_mode) {
         auto_unknown(k);   /* it may have ended Auto */
     }
     k->lights_known = false;
@@ -182,10 +210,14 @@ halo_link_event_t halo_link_set_target(halo_link_t *l, const halo_lamp_t *target
         t.front = keep ? l->known.lamp.front : true;
         t.back = keep ? l->known.lamp.back : true;
     }
+    if (!t.power) {
+        t.auto_mode = false;   /* Auto while off was never seen */
+    }
     halo_lamp_t *o = &l->target;
     if (!l->has_target || o->power != t.power || o->front != t.front || o->back != t.back ||
-        o->brightness != t.brightness || o->temperature != t.temperature) {
+        o->brightness != t.brightness || o->temperature != t.temperature || o->auto_mode != t.auto_mode) {
         l->retargeted = true;
+        l->auto_sent = false;   /* a new request; the same one again changes nothing */
     }
     l->target = t;
     l->has_target = true;
@@ -411,6 +443,7 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
          */
         if (l->copies_acked >= (l->cfg.copies >= 2 ? 2u : 1u)) {
             learn(&l->known, &sent);
+            l->auto_sent |= sent.kind == HALO_PAYLOAD_AUTO;
         } else {
             forget(&l->known, &sent);
         }
@@ -432,6 +465,11 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
     if (!plan(l, &p)) {
         drop_target(l);
         ask_soon(l);
+        if (l->auto_sent && l->query_wanted) {
+            /* The remote reads the lamp ~3 s after its Auto press: wait as long as after the remote. */
+            l->query_timed = true;
+            l->query_at_ms = l->last_ms + l->cfg.quiet_ms;
+        }
         return HALO_LINK_DONE;
     }
     return HALO_LINK_NONE;
@@ -441,7 +479,7 @@ static bool same_known(const halo_known_t *a, const halo_known_t *b)
 {
     return a->lights_known == b->lights_known && a->brightness_known == b->brightness_known &&
            a->temperature_known == b->temperature_known && a->auto_known == b->auto_known &&
-           a->auto_mode == b->auto_mode && a->lamp.power == b->lamp.power &&
+           a->lamp.auto_mode == b->lamp.auto_mode && a->lamp.power == b->lamp.power &&
            a->lamp.front == b->lamp.front && a->lamp.back == b->lamp.back &&
            (!a->brightness_known || a->lamp.brightness == b->lamp.brightness) &&
            (!a->temperature_known || a->lamp.temperature == b->lamp.temperature);
@@ -462,7 +500,7 @@ static bool learn_ack(halo_known_t *k, const uint8_t data[2])
         k->lamp.back = v & LIGHTS_BACK;
         k->lights_known = true;
         k->auto_known = true;
-        k->auto_mode = (v & LIGHTS_MODE) == LIGHTS_AUTO;
+        k->lamp.auto_mode = (v & LIGHTS_MODE) == LIGHTS_AUTO;
         break;
     case ACK_BRIGHTNESS:
         if (v < HALO_BRIGHTNESS_MIN || v > HALO_BRIGHTNESS_MAX) {

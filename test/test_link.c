@@ -138,11 +138,14 @@ static void sim_take(sim_t *s, const uint8_t payload[2])
         sim_apply(s, s->pending);
     }
     halo_payload_t p = halo_payload_decode(payload);
-    if (p.kind == HALO_PAYLOAD_BRIGHTNESS || p.kind == HALO_PAYLOAD_TEMPERATURE) {
-        if (!s->lamp.power && p.power && ((s->lamp.front && !p.front) || (s->lamp.back && !p.back))) {
-            s->flashes++;
+    bool level = p.kind == HALO_PAYLOAD_BRIGHTNESS || p.kind == HALO_PAYLOAD_TEMPERATURE;
+    if (level || p.kind == HALO_PAYLOAD_AUTO || p.kind == HALO_PAYLOAD_FAVOURITE) {
+        if (level) {
+            if (!s->lamp.power && p.power && ((s->lamp.front && !p.front) || (s->lamp.back && !p.back))) {
+                s->flashes++;
+            }
+            s->lamp.power = p.power;
         }
-        s->lamp.power = p.power;
         s->pending[0] = payload[0];
         s->pending[1] = payload[1];
         s->have_pending = true;
@@ -670,7 +673,7 @@ static void test_heard_remote_questions(void)
         }
     }
     CHECK(learned == 1, "learned %u times, want once (the brightness; the frame says not in Auto)", learned);
-    CHECK(l.known.auto_known && !l.known.auto_mode, "FA F0 says set by hand");
+    CHECK(l.known.auto_known && !l.known.lamp.auto_mode, "FA F0 says set by hand");
     CHECK(knows_all(&l.known) && l.known.lamp.power && !l.known.lamp.front && l.known.lamp.back &&
               l.known.lamp.brightness == 0xd7 && l.known.lamp.temperature == 0x5e,
           "after the remote's questions: power %d front %d back %d brightness %02X temperature %u",
@@ -747,7 +750,7 @@ static void remote_reads(halo_link_t *l, sim_t *s, uint8_t *pid)
 
 static bool shows_auto(const halo_known_t *k)
 {
-    return k->auto_known && k->auto_mode;
+    return k->auto_known && k->lamp.auto_mode;
 }
 
 /* Questions the link asks from now on, until it has nothing to send. */
@@ -791,7 +794,7 @@ static void test_auto_from_answers(void)
                .before_auto = {.brightness = 0xf2, .temperature = 0x64}};
     unsigned questions = questions_now(&l, &s);
     CHECK(questions == 2 && knows_all(&l.known) && shows_auto(&l.known) && known_true(&l.known, &s.lamp),
-          "after boot: %u questions, Auto known %d on %d", questions, l.known.auto_known, l.known.auto_mode);
+          "after boot: %u questions, Auto known %d on %d", questions, l.known.auto_known, l.known.lamp.auto_mode);
 
     /* A temperature command in Auto, as R4 on the bench: the brightness went back to F2. */
     halo_lamp_t t = s.lamp;
@@ -801,7 +804,7 @@ static void test_auto_from_answers(void)
     CHECK(!s.in_auto && matches(&s.lamp, &t) && brightness > 0 && questions == 0,
           "a temperature command in Auto: lamp %02X/%u, %u brightness frames, %u questions", s.lamp.brightness,
           s.lamp.temperature, brightness, questions);
-    CHECK(knows_all(&l.known) && known_true(&l.known, &s.lamp) && l.known.auto_known && !l.known.auto_mode,
+    CHECK(knows_all(&l.known) && known_true(&l.known, &s.lamp) && l.known.auto_known && !l.known.lamp.auto_mode,
           "after it: everything known, not in Auto");
 
     /* Set by hand now: a brightness command sends nothing else and asks nothing. */
@@ -845,7 +848,7 @@ static void test_auto_from_the_remote(void)
                .lamp = {.power = true, .front = true, .back = true, .brightness = 0xe4, .temperature = 0x64},
                .auto_levels = {.brightness = 0xfe, .temperature = 0x36}};
     questions_now(&l, &s);
-    CHECK(knows_all(&l.known) && l.known.auto_known && !l.known.auto_mode, "setup: set by hand, all known");
+    CHECK(knows_all(&l.known) && l.known.auto_known && !l.known.lamp.auto_mode, "setup: set by hand, all known");
 
     uint8_t pid = 0;
     remote_reads(&l, &s, &pid);
@@ -869,7 +872,7 @@ static void test_auto_from_the_remote(void)
         last = now_ms - 100;
     }
     CHECK(!s.in_auto && s.lamp.brightness == 0xe4, "the sim: the temperature should end Auto");
-    CHECK(l.known.auto_known && !l.known.auto_mode && !l.known.brightness_known && l.known.temperature_known,
+    CHECK(l.known.auto_known && !l.known.lamp.auto_mode && !l.known.brightness_known && l.known.temperature_known,
           "a temperature frame in Auto: not in Auto, brightness unknown");
     halo_link_tx_t tx;
     now_ms = last + 2000;
@@ -898,7 +901,7 @@ static void test_auto_from_the_remote(void)
     remote_sends(&l, &s, pid, 0xc5, 0xcf);
     last = now_ms - 100;
     CHECK(!s.in_auto && s.lamp.temperature == 0x30, "the sim: the dial should end Auto");
-    CHECK(l.known.auto_known && !l.known.auto_mode && !l.known.temperature_known && l.known.brightness_known,
+    CHECK(l.known.auto_known && !l.known.lamp.auto_mode && !l.known.temperature_known && l.known.brightness_known,
           "the dial in Auto: not in Auto, temperature unknown");
     now_ms = last + 4999;
     CHECK(!next_tx(&l, &tx), "asked before the remote was quiet");
@@ -908,6 +911,87 @@ static void test_auto_from_the_remote(void)
           "asking should read the temperature it went back to (%u questions)", questions);
     now_ms += 60000;
     CHECK(questions_now(&l, &s) == 0, "asked again with everything known");
+}
+
+/* Auto on request (MQTT auto/set): the remote's frame, 3 copies, then the lamp
+ * is asked quiet_ms later, as the remote reads it ~3 s after its press. Out of
+ * Auto at the levels it shows: a brightness frame, then the level the lamp put
+ * back.
+ */
+static void test_auto_on_request(void)
+{
+    halo_link_config_t c = with_query();
+    c.quiet_ms = 5000;
+    halo_link_t l;
+    halo_link_init(&l, &c, 44);
+    sim_t s = {.deferred = true, .answers = true,
+               .lamp = {.power = true, .front = true, .back = false, .brightness = 0xc8, .temperature = 0x40},
+               .auto_levels = {.brightness = 0xfe, .temperature = 0x36}};
+    questions_now(&l, &s);
+    CHECK(knows_all(&l.known) && l.known.auto_known && !l.known.lamp.auto_mode, "setup: set by hand, all known");
+
+    halo_lamp_t t = l.known.lamp;
+    t.auto_mode = true;
+    halo_link_set_target(&l, &t);
+    unsigned questions, frames = frames_now(&l, &s, HALO_PAYLOAD_AUTO, &questions);
+    uint32_t done_at = now_ms;
+    CHECK(frames == 3 && questions == 0 && s.in_auto && s.lamp.brightness == 0xfe,
+          "Auto: %u Auto frames, %u questions, sim in Auto %d", frames, questions, s.in_auto);
+    CHECK(!l.known.auto_known && !l.known.brightness_known && !l.known.temperature_known && l.known.lights_known,
+          "after our Auto frame: Auto and levels unknown, lights known");
+    halo_link_tx_t tx;
+    now_ms = done_at + 4000;
+    CHECK(!next_tx(&l, &tx), "asked before quiet_ms");
+    now_ms = done_at + 5000;
+    questions = questions_now(&l, &s);
+    CHECK(questions == 2 && shows_auto(&l.known) && knows_all(&l.known) && known_true(&l.known, &s.lamp),
+          "the lamp should be asked once (%u questions) and say Auto, with its levels", questions);
+
+    /* The same again: already in Auto, nothing to send. */
+    CHECK(halo_link_set_target(&l, &t) == HALO_LINK_DONE && !next_tx(&l, &tx), "Auto again sent something");
+
+    /* Out of Auto at the levels it shows. */
+    t = l.known.lamp;
+    t.auto_mode = false;
+    halo_link_set_target(&l, &t);
+    unsigned brightness = frames_now(&l, &s, HALO_PAYLOAD_BRIGHTNESS, &questions);
+    CHECK(!s.in_auto && matches(&s.lamp, &t) && brightness > 0 && questions == 0 && knows_all(&l.known) &&
+              l.known.auto_known && !l.known.lamp.auto_mode && known_true(&l.known, &s.lamp),
+          "out of Auto: sim in Auto %d, lamp %02X/%u, %u brightness frames, %u questions", s.in_auto,
+          s.lamp.brightness, s.lamp.temperature, brightness, questions);
+
+    /* Auto while off isn't sent: the target just turns it off. */
+    t.power = false;
+    t.auto_mode = true;
+    halo_link_set_target(&l, &t);
+    frames = frames_now(&l, &s, HALO_PAYLOAD_AUTO, &questions);
+    CHECK(frames == 0 && !s.lamp.power && !s.in_auto, "Auto while off: %u Auto frames", frames);
+
+    /* A lamp that ignores it: asked once, says set by hand, and nothing is sent again. */
+    halo_link_init(&l, &c, 45);
+    sim_t deaf = {.answers = true, .lamp = {.power = true, .front = true, .back = true, .brightness = 0xc8,
+                                             .temperature = 0x40}};
+    questions_now(&l, &deaf);
+    t = l.known.lamp;
+    t.auto_mode = true;
+    halo_link_set_target(&l, &t);
+    deaf.auto_levels.brightness = 0;   /* keeps its levels */
+    frames = 0;
+    while (next_tx(&l, &tx)) {
+        frames += halo_payload_decode(tx.frame.payload).kind == HALO_PAYLOAD_AUTO;
+        if (halo_payload_decode(tx.frame.payload).kind == HALO_PAYLOAD_AUTO) {
+            tx.frame.payload[0] = 0xff;   /* the lamp takes it as a wake-up */
+            tx.frame.payload[1] = 0x00;
+        }
+        sim_answer(&l, &deaf, &tx.frame);
+    }
+    now_ms += 5000;
+    questions = questions_now(&l, &deaf);
+    CHECK(frames == 3 && questions == 2 && l.known.auto_known && !l.known.lamp.auto_mode && knows_all(&l.known),
+          "ignored: %u Auto frames, %u questions, Auto known %d on %d", frames, questions, l.known.auto_known,
+          l.known.lamp.auto_mode);
+    now_ms += 60000;
+    CHECK(!next_tx(&l, &tx), "sent again after the lamp said set by hand");
 }
 
 /* A favourite's levels aren't in its frames, and the remote doesn't read the
@@ -936,7 +1020,7 @@ static void test_favourite_asks_when_quiet(void)
     }
     uint32_t last = now_ms - 100;
     CHECK(l.known.lights_known && l.known.lamp.front && l.known.lamp.back && !l.known.brightness_known &&
-              !l.known.temperature_known && l.known.auto_known && !l.known.auto_mode,
+              !l.known.temperature_known && l.known.auto_known && !l.known.lamp.auto_mode,
           "after the favourite: lights both, levels unknown, not in Auto");
     halo_link_tx_t tx;
     now_ms = last + 4999;
@@ -1286,6 +1370,7 @@ int main(void)
     test_auto_from_answers();
     test_auto_from_the_remote();
     test_favourite_asks_when_quiet();
+    test_auto_on_request();
     test_soak(&cfg, false, 1000, "one frame per state");
     test_soak(&remote_cfg, true, 300, "like the remote, lamp as on the bench");
     halo_link_config_t asking = with_query();

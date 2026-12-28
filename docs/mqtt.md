@@ -20,6 +20,7 @@ All topics are relative to `<prefix>/`.
 | `back/set` | `0` or `1` | Turns the back zone off or on. |
 | `brightness/set` | `0` to `100` | `0` turns both zones off. `1` to `100` sets the brightness. If both zones are off, a positive value also turns the front on. |
 | `temperature/set` | `2700` to `6500` | Sets the colour temperature in kelvin. Ignored when both zones are off. |
+| `auto/set` | `0` or `1` | `1` puts the lamp in Auto with the zones lit now, like the remote's Auto button: the lamp then sets both levels itself. Ignored when both zones are off. `0` takes it out of Auto at the levels it shows. Any other command also ends Auto, as on the remote. (Added 2026-12-28.) |
 | `pair` | `1` | Starts a 30-second pairing window (see [pairing](pairing.md)). Any other payload is ignored. |
 
 - Publish commands **without retain**. A retained command is sent to the bridge
@@ -35,7 +36,7 @@ All topics are relative to `<prefix>/`.
   - no lamp is paired yet;
   - the bridge is still waiting for the S3's first state after a boot;
   - pairing is in progress;
-  - it is a `temperature/set` and both zones are off.
+  - it is a `temperature/set` or an `auto/set` = `1` and both zones are off.
 
 ### States (the bridge publishes)
 
@@ -45,15 +46,19 @@ All topics are relative to `<prefix>/`.
 | `back/state` | `1` on, `0` off, `-1` unknown |
 | `brightness/state` | `1` to `100`; `0` when the lamp or both zones are off; `-1` unknown |
 | `temperature/state` | `2700` to `6500`; `-1` unknown |
+| `auto/state` | `1` in Auto, `0` not, `-1` unknown (added 2026-12-28) |
 | `radio` | `1` when the C3 and the S3 talk to each other, `0` otherwise |
 | `radio/status` | A status text (see below) |
 | `available` | `1` when connected; `0` when the C3 disconnects or restarts |
 | `rssi` | The C3's Wi-Fi signal in dBm, for example `-61` |
 
-- The six topics from `front/state` to `radio/status` are retained, at QoS 1.
+- The seven topics from `front/state` to `auto/state` are retained, at QoS 1.
   The bridge checks them every 300 ms and publishes the ones that changed. It
-  publishes all six when it connects and after every command it receives, so a
-  message does not always mean the value changed.
+  publishes all seven when it connects and after every command it receives, so
+  a message does not always mean the value changed.
+- `auto/state` is `1` only once the lamp has said it is in Auto, and `0` once it
+  has said it isn't, or after a frame that ends Auto. After a frame that may
+  have changed it, it stays `-1` until the lamp answers again.
 - `available` is retained, at QoS 0. The broker publishes `0` as the last will
   if the C3 drops off. The C3 also publishes `0` itself before it restarts.
 - `rssi` is retained, at QoS 0, sent when the C3 connects and then every 60 s.
@@ -72,12 +77,12 @@ Every `/state` value is `-1` when the bridge does not know it:
 After a power cut, the S3 asks the lamp for its state. The values stay at
 `-1` until the lamp answers, or until someone uses the remote.
 
-After the remote's Auto or favourite button, `brightness/state` and
-`temperature/state` read `-1` for a few seconds. After Auto, the remote reads the
-lamp about 3 s later. After a favourite, the S3 asks the lamp once the remote
-has been quiet for 5 s. In Auto, the values are the ones the lamp last
-reported; the lamp may change them on its own afterwards. Auto has no topic:
-only the web page shows it.
+After Auto (the remote's button or `auto/set` = `1`) or a favourite,
+`brightness/state`, `temperature/state` and `auto/state` read `-1` for a few
+seconds. After the remote's Auto, the remote reads the lamp about 3 s later.
+After `auto/set` = `1` or a favourite, the S3 asks the lamp 5 s later. In Auto,
+the levels are the ones the lamp last reported; it may change them on its own
+afterwards.
 
 ### Levels: what comes back
 
@@ -167,6 +172,8 @@ and outputs).
   if both zones were off.
 - **Colour temperature:** send it after a zone is on. The bridge ignores it
   while both zones are off.
+- **Auto:** `auto/set` = `1` once a zone is on; `auto/state` tells whether the
+  lamp is in Auto. Any brightness, temperature or zone command ends Auto.
 - **Prefix:** if you change it in the web page, change it in every topic on the
   Loxone side too. When the prefix changes, the bridge deletes the retained
   states under the old prefix and leaves `available` = `0` there, so stale

@@ -132,6 +132,7 @@ Topics sit under the prefix (`benq/halo` by default). Publish commands
 | `back/set` | `0` or `1` | `back/state` | `1`, `0`, or `-1` unknown |
 | `brightness/set` | `0`–`100` (`0` turns the lamp off) | `brightness/state` | `1`–`100`, `0` off, or `-1` unknown |
 | `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, or `-1` unknown |
+| `auto/set` | `1` Auto, `0` out of Auto | `auto/state` | `1`, `0`, or `-1` unknown |
 | `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | the bridge's status |
 
 **Never send a state back to a `/set` topic.** A rule that copies

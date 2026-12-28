@@ -102,6 +102,7 @@ typedef struct {
     uint8_t copies_left;     /* copies still to get ACKed, the one on the air included; 0: no state being sent */
     uint8_t burst[2];        /* the payload those copies carry */
     bool retargeted;         /* set_target changed the target since those copies started */
+    bool auto_sent;          /* our Auto frame is through: the lamp says whether it took it, when asked */
     uint8_t copies_acked;
     bool sending_wake;       /* current is a wake-up */
     bool sent_any;

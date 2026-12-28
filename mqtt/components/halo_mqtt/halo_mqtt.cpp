@@ -134,12 +134,12 @@ void HaloMqtt::loop() {
   bool retry = false;
   for (size_t i = 0; i < STATE_TOPIC_COUNT; i++) {
     std::string value;
-    if (i < 4)
-      value = std::to_string(this->bridge_->observed(static_cast<int>(i)));
-    else if (i == 4)
+    if (i == 4)
       value = this->bridge_->online() ? "1" : "0";
-    else
+    else if (i == 5)
       value = this->bridge_->status_text();
+    else  // 0 to 3, and 6: auto/state (added 2026-12-28)
+      value = std::to_string(this->bridge_->observed(i < 4 ? static_cast<int>(i) : 4));
     if (this->refresh_all_ || this->previous_[i] != value) {
       if (client->publish(this->topic_(STATE_TOPICS[i]), value, 1, true))
         this->previous_[i] = value;

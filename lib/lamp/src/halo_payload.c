@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): the remote's Auto frame. */
 #include "halo_payload.h"
 
 static uint8_t lights(const halo_payload_t *p)
@@ -24,6 +24,13 @@ bool halo_payload_encode(const halo_payload_t *p, uint8_t out[2])
             return false;
         }
         flags |= HALO_FLAG_TEMPERATURE;
+        break;
+    case HALO_PAYLOAD_AUTO:
+        /* Only as the remote sent it on the bench: lit, the lights it shows, value 1 (E1 01, E0 01). */
+        if (!p->power || p->value != 1) {
+            return false;
+        }
+        flags |= HALO_FLAG_AUTO;
         break;
     default:
         return false;

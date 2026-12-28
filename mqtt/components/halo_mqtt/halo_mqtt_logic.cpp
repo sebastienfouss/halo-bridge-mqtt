@@ -12,10 +12,12 @@ const SetTopic SET_TOPICS[SET_TOPIC_COUNT] = {
     {"back/set", 1, 0, 1},
     {"brightness/set", 2, 0, 100},
     {"temperature/set", 3, 2700, 6500},
+    {"auto/set", 4, 0, 1},  // Added 2026-12-28
 };
 
 const char *const STATE_TOPICS[STATE_TOPIC_COUNT] = {
     "front/state", "back/state", "brightness/state", "temperature/state", "radio", "radio/status",
+    "auto/state",  // Added 2026-12-28
 };
 
 bool parse_value(const std::string &x, int lo, int hi, int *out) {

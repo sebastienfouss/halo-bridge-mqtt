@@ -45,10 +45,21 @@ int main(){
  b.apply_level(2,65);b.ack();assert(b.observed(0)==1&&b.observed(1)==0);
  // Added 2026-12-28: Auto only when the lamp said so, and only while the bridge is up.
  assert(!b.lamp_auto());
- b.reported_.auto_mode=true;assert(!b.lamp_auto());
+ b.reported_.lamp.auto_mode=true;assert(!b.lamp_auto());
  b.reported_.auto_known=true;assert(b.lamp_auto());
  b.synced_=false;assert(!b.lamp_auto());b.synced_=true;
  b.pairing_=true;assert(!b.apply_level(1,1));
- b.online_=false;assert(b.observed(0)==-1&&!b.lamp_auto());
+ // Added 2026-12-28: auto/state and auto/set.
+ b.pairing_=false;
+ b.reported_.auto_known=false;assert(b.observed(4)==-1);
+ b.reported_.auto_known=true;b.reported_.lamp.auto_mode=false;assert(b.observed(4)==0);
+ b.reported_.lamp.auto_mode=true;assert(b.observed(4)==1);
+ b.reported_.lamp.power=false;assert(b.observed(4)==0);b.reported_.lamp.power=true;
+ b.apply_level(4,1);assert(b.want_.auto_mode&&b.dirty_);b.ack();
+ b.apply_level(2,50);assert(!b.want_.auto_mode);b.ack();
+ b.apply_level(4,1);b.ack();b.apply_level(4,0);assert(!b.want_.auto_mode&&b.dirty_);b.ack();
+ b.apply_level(2,0);b.ack();assert(!b.apply_level(4,1));
+ b.apply_level(1,1);b.ack();assert(b.apply_level(4,1)&&b.want_.back&&b.want_.power);b.ack();
+ b.online_=false;assert(b.observed(0)==-1&&!b.lamp_auto()&&b.observed(4)==-1);
  puts("OK");
 }

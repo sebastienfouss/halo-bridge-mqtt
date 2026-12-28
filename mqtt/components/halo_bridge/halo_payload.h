@@ -44,7 +44,7 @@ typedef struct {
     uint8_t value;
 } halo_payload_t;
 
-/* Only brightness and temperature: auto and favourite stay with the remote. */
+/* Brightness, temperature, and Auto as the remote sends it (lit, value 1). Favourite stays with the remote. */
 bool halo_payload_encode(const halo_payload_t *p, uint8_t out[2]);
 
 /* Lights fields are only meaningful for brightness, temperature and favourite; auto frames don't carry them

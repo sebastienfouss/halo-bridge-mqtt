@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): whether the lamp is in Auto. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): Auto, in what the lamp shows and in a target. */
 /* What the lamp looks like, and how much of that we actually know. */
 #pragma once
 #include <stdbool.h>
@@ -18,6 +18,10 @@ typedef struct {
     bool front, back;       /* kept while off, like the remote, so its power button brings them back */
     uint8_t brightness;     /* raw HALO_BRIGHTNESS_MIN..MAX */
     uint8_t temperature;    /* HALO_TEMPERATURE_COLD..WARM */
+    /* In Auto, the lamp sets both levels itself. In a target: put it in Auto,
+     * lights as given, levels ignored; false takes it out.
+     */
+    bool auto_mode;
 } halo_lamp_t;
 
 typedef struct {
@@ -25,11 +29,10 @@ typedef struct {
     bool lights_known;      /* power, front, back */
     bool brightness_known;  /* false after boot, auto mode or a favourite */
     bool temperature_known;
-    /* Auto: only the lamp can say (docs/protocol.md), so it's shown only when it
-     * did, and nothing since may have ended it.
+    /* lamp.auto_mode: only the lamp can say (docs/protocol.md), so it's known
+     * only when it did, and nothing since may have ended it.
      */
     bool auto_known;
-    bool auto_mode;
 } halo_known_t;
 
 #ifdef __cplusplus

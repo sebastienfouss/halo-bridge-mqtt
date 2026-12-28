@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Modified 2026-12-28 (halo-bridge-mqtt): STATE says when the lamp is in Auto. */
+/* Modified 2026-12-28 (halo-bridge-mqtt): Auto in STATE (on, off, unknown) and in SET. */
 #include <stdio.h>
 #include <string.h>
 
@@ -269,17 +269,33 @@ static void test_payloads(void)
         CHECK(halo_wire_get_state(&m, &s2) && !memcmp(&s, &s2, sizeof s), "state %d", bits);
     }
 
-    /* Auto goes over only when the lamp said so: unknown and set by hand both read as not Auto. */
-    halo_wire_state_t a = {.event = HALO_WIRE_EVENT_SYNC, .known = {.auto_known = true, .auto_mode = true}}, a2;
+    /* Auto: on, off, or unknown, the way the lamp said it. */
+    halo_wire_state_t a = {.event = HALO_WIRE_EVENT_SYNC, .known = {.auto_known = true, .lamp = {.auto_mode = true}}},
+                      a2;
     halo_wire_put_state(&m, &a);
-    CHECK(m.payload[1] == 0x20 && halo_wire_get_state(&m, &a2) && a2.known.auto_known && a2.known.auto_mode,
-          "Auto lost: lights byte %02X", m.payload[1]);
-    a.known.auto_mode = false;
+    CHECK(m.payload[1] == 0x30 && halo_wire_get_state(&m, &a2) && a2.known.auto_known && a2.known.lamp.auto_mode,
+          "Auto on lost: lights byte %02X", m.payload[1]);
+    a.known.lamp.auto_mode = false;
     halo_wire_put_state(&m, &a);
-    CHECK(m.payload[1] == 0 && halo_wire_get_state(&m, &a2) && !a2.known.auto_mode, "set by hand read as Auto");
-    a.known = (halo_known_t){.auto_mode = true};
+    CHECK(m.payload[1] == 0x10 && halo_wire_get_state(&m, &a2) && a2.known.auto_known && !a2.known.lamp.auto_mode,
+          "Auto off lost: lights byte %02X", m.payload[1]);
+    a.known = (halo_known_t){.lamp = {.auto_mode = true}};
     halo_wire_put_state(&m, &a);
-    CHECK(m.payload[1] == 0, "Auto sent though not known");
+    CHECK(m.payload[1] == 0 && halo_wire_get_state(&m, &a2) && !a2.known.auto_known && !a2.known.lamp.auto_mode,
+          "Auto sent though not known: lights byte %02X", m.payload[1]);
+    m.payload[1] = 0x20;   /* as from 090dd6b's S3: on without known */
+    CHECK(halo_wire_get_state(&m, &a2) && !a2.known.auto_known && !a2.known.lamp.auto_mode,
+          "Auto without its known bit should read as unknown");
+
+    /* SET: put the lamp in Auto, or not. */
+    halo_lamp_t want = {.power = true, .front = true, .brightness = 0x80, .temperature = 40, .auto_mode = true}, got;
+    halo_wire_put_set(&m, &want);
+    CHECK(m.payload[0] == 0xe0 && halo_wire_get_set(&m, &got) && !memcmp(&want, &got, sizeof want),
+          "SET with Auto: lights byte %02X", m.payload[0]);
+    want.auto_mode = false;
+    halo_wire_put_set(&m, &want);
+    CHECK(m.payload[0] == 0xc0 && halo_wire_get_set(&m, &got) && !got.auto_mode, "SET without Auto: %02X",
+          m.payload[0]);
 
     halo_wire_heard_t d = {.address = 0x02040608u, .pid = 3, .payload = {0xc5, 0x4c}, .offset_khz = -120}, d2;
     halo_wire_put_heard(&m, &d);

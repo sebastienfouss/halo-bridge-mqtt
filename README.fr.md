@@ -139,6 +139,7 @@ commandes **sans retain**.
 | `back/set` | `0` ou `1` | `back/state` | `1`, `0`, ou `-1` inconnu |
 | `brightness/set` | `0`–`100` (`0` éteint la lampe) | `brightness/state` | `1`–`100`, `0` éteinte, ou `-1` inconnu |
 | `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, ou `-1` inconnu |
+| `auto/set` | `1` Auto, `0` sortie d'Auto | `auto/state` | `1`, `0`, ou `-1` inconnu |
 | `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | l'état du pont |
 
 **Ne renvoie jamais un état vers un sujet `/set`.** Une règle qui recopie

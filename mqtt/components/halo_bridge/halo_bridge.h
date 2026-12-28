@@ -52,6 +52,7 @@ class HaloBridge : public Component, public uart::UARTDevice {
   void request(Zone zone, bool on, float brightness, float mireds);
   void start_pairing();
   // Modified 2026-12-27 for MQTT. -1 = unknown.
+  // 0 front, 1 rear, 2 brightness %, 3 kelvin, 4 Auto (added 2026-12-28). -1: unknown.
   int observed(int field) const;
   bool apply_level(int field, int value);
   // Added 2026-12-27 for the web page (halo_web). Main loop only, like apply_level().
