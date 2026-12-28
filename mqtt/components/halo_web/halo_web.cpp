@@ -176,8 +176,11 @@ const char *HaloWeb::apply_(const Command &cmd) {
   for (uint8_t f = 0; f < FIELD_COUNT; f++) {
     if (!cmd.has[f])
       continue;
-    if (!b->apply_level(f, cmd.value[f]))
-      return f == FIELD_TEMPERATURE ? "Allume une zone avant de régler la teinte" : "Commande refusée par le pont";
+    if (!b->apply_level(f, cmd.value[f])) {
+      if (f == FIELD_TEMPERATURE)
+        return "Allume une zone avant de régler la teinte";
+      return f == FIELD_AUTO ? "Allume une zone avant de lancer Auto" : "Commande refusée par le pont";
+    }
     ESP_LOGD(TAG, "%s = %d", FIELD_NAMES[f], cmd.value[f]);
   }
   return nullptr;

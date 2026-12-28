@@ -4,6 +4,23 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
+## mqtt-v1.2.0 (2026-12-28)
+
+### C3: an Auto button on the web page (2026-12-28)
+
+- **Auto button** in the Control tab, next to All off: it starts Auto like
+  the remote's button, reads "Auto…" until the lamp confirms, then lights up
+  with the badges; pressed again, it ends Auto at the levels shown. Greyed out
+  while both zones are off. In French and English, and in demo mode.
+- **`POST /api/set` takes `auto`** (`0` or `1`), applied after the zones, so
+  `front=1&auto=1` lights the front and then starts Auto. `auto=1` while both
+  zones are off answers `409` ("Allume une zone avant de lancer Auto"), and
+  `auto` with `brightness` or `temperature` answers `400`.
+- Only the C3 changes: the S3 of mqtt-v1.1.0 already sends Auto on request.
+  Files: `mqtt/components/halo_web/`, `mqtt/web/index.html`,
+  `mqtt/tests/web_check.cpp`, `mqtt/tests/check.cpp`.
+- Control screenshots with the button; the other screenshots are unchanged (checked pixel by pixel).
+
 ## mqtt-v1.1.0 (2026-12-28)
 
 ### Auto: shown on the web page, MQTT `auto/state` and `auto/set`; the lamp read again after a favourite (2026-12-28)

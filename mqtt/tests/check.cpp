@@ -60,6 +60,8 @@ int main(){
  b.apply_level(4,1);b.ack();b.apply_level(4,0);assert(!b.want_.auto_mode&&b.dirty_);b.ack();
  b.apply_level(2,0);b.ack();assert(!b.apply_level(4,1));
  b.apply_level(1,1);b.ack();assert(b.apply_level(4,1)&&b.want_.back&&b.want_.power);b.ack();
+ // front=1&auto=1 from off, in one pass as /api/set applies it: the front, then Auto with it.
+ b.apply_level(2,0);b.ack();b.apply_level(0,1);assert(b.apply_level(4,1)&&b.want_.front&&b.want_.auto_mode);b.ack();
  b.online_=false;assert(b.observed(0)==-1&&!b.lamp_auto()&&b.observed(4)==-1);
  puts("OK");
 }

@@ -36,7 +36,9 @@ button:disabled{opacity:.45;cursor:default}
 .zones span{font-size:.85rem;color:var(--discret)}
 .zones button[aria-pressed=true]{border-color:var(--lum);box-shadow:inset 0 0 0 1px var(--lum),0 6px 28px -12px var(--lum)}
 .zones button[aria-pressed=true] span{color:var(--lum)}
-#off{width:100%;margin-top:10px;background:transparent}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.actions button{background:transparent}
+#aAuto[aria-pressed=true]{border-color:var(--lum);color:var(--lum);box-shadow:inset 0 0 0 1px var(--lum)}
 .reg{display:block;margin-top:22px}
 .reg div{display:flex;justify-content:space-between;align-items:baseline}
 .reg output{font-size:1.6rem;font-weight:300;font-variant-numeric:tabular-nums}
@@ -124,7 +126,7 @@ ol.etapes li{display:list-item;border:0;padding:3px 0}
     <button data-zone="front" id="bFront" aria-pressed="false"><b data-t="bAvant">Avant</b><span>inconnu</span></button>
     <button data-zone="back" id="bBack" aria-pressed="false"><b data-t="bArriere">Arrière</b><span>inconnu</span></button>
   </div>
-  <button id="off" data-t="off">Tout éteindre</button>
+  <div class="actions"><button id="off" data-t="off">Tout éteindre</button><button id="aAuto" aria-pressed="false">Auto</button></div>
   <label class="reg"><div><span><span data-t="lum">Luminosité</span><span class="badge" id="bAuto" data-t="auto" hidden>Auto</span></span><output id="oBri">—</output></div>
     <input type="range" id="bri" min="1" max="100" value="50"></label>
   <label class="reg"><div><span><span data-t="teinte">Teinte, du chaud au froid</span><span class="badge" id="tAuto" data-t="auto" hidden>Auto</span></span><output id="oTemp">—</output></div>
@@ -272,7 +274,7 @@ fr:{
  bon:'bon',moyen:'moyen',faible:'faible',
  pretOk:'Le pont voit « avant seul » : tu peux commencer.',pretVoit:s=>`Le pont voit : ${s}.`,etatInconnu:'état inconnu',
  jZones:s=>'Zones : '+s,zonesInconnues:'inconnues',jPont:s=>'Pont : '+s,
- nZone:(z,v)=>`${z==='front'?'avant':'arrière'} ${v?'allumé':'éteint'}`,nOff:'tout éteindre',nBri:v=>`luminosité ${v} %`,nTemp:v=>`teinte ${v} K`,
+ nZone:(z,v)=>`${z==='front'?'avant':'arrière'} ${v?'allumé':'éteint'}`,nOff:'tout éteindre',nAuto:'Auto',nAutoOff:"sortie d'Auto",nBri:v=>`luminosité ${v} %`,nTemp:v=>`teinte ${v} K`,
  mdpChoisir:'Choisis un mot de passe',
  mdpPremier:u=>`Première connexion : le pont utilise encore ${u} / admin, connu de tous. Choisis ton mot de passe pour débloquer la page.`,
  tNum:(i,n)=>`Étape ${i} sur ${n}, attendu :`,envoi:'Envoi…',pasParti:"La commande n'est pas partie.",renvoyer:'Renvoyer',
@@ -334,7 +336,7 @@ en:{
  bon:'good',moyen:'fair',faible:'weak',
  pretOk:'The bridge sees “front only”: you can start.',pretVoit:s=>`The bridge sees: ${s}.`,etatInconnu:'unknown state',
  jZones:s=>'Zones: '+s,zonesInconnues:'unknown',jPont:s=>'Bridge: '+s,
- nZone:(z,v)=>`${z==='front'?'front':'back'} ${v?'on':'off'}`,nOff:'all off',nBri:v=>`brightness ${v} %`,nTemp:v=>`colour temperature ${v} K`,
+ nZone:(z,v)=>`${z==='front'?'front':'back'} ${v?'on':'off'}`,nOff:'all off',nAuto:'Auto',nAutoOff:'out of Auto',nBri:v=>`brightness ${v} %`,nTemp:v=>`colour temperature ${v} K`,
  mdpChoisir:'Choose a password',
  mdpPremier:u=>`First login: the bridge still uses ${u} / admin, which everyone knows. Choose your password to unlock the page.`,
  tNum:(i,n)=>`Step ${i} of ${n}, expected:`,envoi:'Sending…',pasParti:"The command didn't go out.",renvoyer:'Send again',
@@ -363,9 +365,10 @@ en:{
 /* The C3 API answers in French; tests/check.sh checks every message it can send is here. */
 const ERREURS_EN={
  "Adresse inconnue":"Unknown address",
+ "Allume une zone avant de lancer Auto":"Turn a zone on before starting Auto",
  "Allume une zone avant de régler la teinte":"Turn a zone on before setting the colour temperature",
  "Appairage en cours : commande ignorée":"Pairing in progress: command ignored",
- "Aucun réglage reconnu : front, back, brightness ou temperature":"No known setting: front, back, brightness or temperature",
+ "Aucun réglage reconnu : front, back, brightness, temperature ou auto":"No known setting: front, back, brightness, temperature or auto",
  "Aucune lampe appairée":"No lamp paired",
  "Broker : un nom d'hôte ou une adresse IP, 63 caractères au plus":"Broker: a host name or an IP address, 63 characters at most",
  "Change d'abord le mot de passe par défaut de la page":"Change the page's default password first",
@@ -393,6 +396,8 @@ const ERREURS_EN={
  "front doit valoir 0 ou 1":"front must be 0 or 1",
  "brightness doit être un entier de 1 à 100":"brightness must be a whole number from 1 to 100",
  "temperature doit être un entier de 2700 à 6500":"temperature must be a whole number from 2700 to 6500",
+ "auto doit valoir 0 ou 1":"auto must be 0 or 1",
+ "auto ne se combine ni avec brightness ni avec temperature":"auto can't be combined with brightness or temperature",
 };
 let L='fr';
 try{if(localStorage.getItem('halo-langue')==='en')L='en';}catch(e){}
@@ -445,12 +450,14 @@ function simuler(chemin,p){
     setTimeout(()=>{sim.pairing=false;sim.status='paired: 1A2B3C4D';},5000);return;
   }
   setTimeout(()=>{
-    for(const k in p)sim[k]=Number(p[k]);
+    for(const k in p)if(k!=='auto')sim[k]=Number(p[k]);
     if('brightness'in p&&!sim.front&&!sim.back)sim.front=1;
-    sim.auto=false;   /* a zone, the brightness or the temperature ends Auto, as on the bench */
+    /* A zone, the brightness or the temperature ends Auto, as on the bench; auto=1 starts it with the zones lit. */
+    sim.auto=Number(p.auto)===1&&!!(sim.front||sim.back);
   },250);
 }
 async function envoyer(params,nom){
+  if(!('auto'in params))autoDemande=0;
   try{await poster('/api/set',params);noter(t('envoye',nom));setTimeout(rafraichir,400);return true;}
   catch(e){const m=raison(e);noter(t('echec',nom,m),true);dire(m);return false;}
 }
@@ -477,6 +484,8 @@ const mot=v=>t(v<0?'inconnu':v?'allume':'eteint');
 const zones=(f,b)=>t(f&&b?'zAvAr':f?'zAv':b?'zAr':'zOff');
 function duree(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${m} min`:`${m} min`;}
 let force=false;
+/* Added 2026-12-28: when the Auto button was pressed. "Auto…" until the lamp says Auto, at most 10 s. */
+let autoDemande=0;
 function imposerMdp(){
   const f=!!S.default_password;
   if(f){
@@ -514,6 +523,10 @@ function dessiner(){
   /* Added 2026-12-28: only when the lamp said so (S.auto), never guessed. */
   const auto=enLigne&&S.auto===true;
   $('bAuto').hidden=$('tAuto').hidden=!auto;
+  if(auto)autoDemande=0;
+  $('aAuto').disabled=!utilisable||!allume;   /* Auto while off was never seen: the bridge refuses it */
+  $('aAuto').setAttribute('aria-pressed',auto);
+  $('aAuto').textContent=!auto&&autoDemande&&Date.now()-autoDemande<10000?'Auto…':'Auto';
   if(glisse!=='bri'){if(bri>0)$('bri').value=bri;$('oBri').textContent=bri>0?bri+' %':t(bri===0?'briOff':'inconnue');}
   if(glisse!=='temp'){if(k>0)$('temp').value=k;$('oTemp').textContent=k>0?k+' K':t('inconnue');}
   $('iAdr').textContent=S.address||t('aucune');
@@ -545,6 +558,12 @@ function basculer(z){
 }
 document.querySelectorAll('[data-zone]').forEach(el=>el.addEventListener('click',()=>basculer(el.dataset.zone)));
 $('off').onclick=()=>envoyer({front:0,back:0},t('nOff'));
+/* Added 2026-12-28: like the remote's Auto button. In Auto, it takes the lamp out at the levels it shows. */
+$('aAuto').onclick=async()=>{
+  const v=S.auto===true?0:1;
+  if(await envoyer({auto:v},t(v?'nAuto':'nAutoOff'))&&v)autoDemande=Date.now();
+  dessiner();
+};
 for(const [id,cle,sortie,unite,nom] of [['bri','brightness','oBri',' %','nBri'],['temp','temperature','oTemp',' K','nTemp']]){
   $(id).addEventListener('input',()=>{glisse=id;$(sortie).textContent=$(id).value+unite;});
   $(id).addEventListener('change',async()=>{const v=$(id).value;await envoyer({[cle]:v},t(nom,v));setTimeout(()=>glisse=null,900);});

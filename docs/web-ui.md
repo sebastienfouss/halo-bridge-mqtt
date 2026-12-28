@@ -42,18 +42,23 @@ status is shown as the C3 sends it (see the
   light on the wall, in the current colour temperature.
 - **Front** and **Back** turn a zone on or off. **All off** turns both off in
   one command.
+- **Auto** (added 2026-12-28) works like the remote's Auto button: the lamp
+  blinks slowly once and then sets both levels itself. The button reads
+  "Auto…" until the lamp confirms, about 5 s later, then lights up. Pressed
+  again, it takes the lamp out of Auto at the levels it shows. It is greyed
+  out while both zones are off: the bridge refuses Auto then.
 - **Brightness** and **Colour temperature** send their value when you release
   the slider. Moving the brightness slider while both zones are off turns the
   front on.
 - The buttons stay greyed out while the bridge is unreachable, the radio is
   offline, no lamp is paired, or pairing is in progress. The colour temperature
   slider is greyed out while both zones are off.
-- **Auto** shows next to Brightness and Colour temperature when the lamp is
-  in Auto, started with the remote's Auto button or with MQTT `auto/set`; the
-  page has no Auto button. It shows only once the lamp has said so, never on a
-  guess. The lamp then sets both levels itself.
-  Changing a zone, the brightness or the colour temperature here ends Auto,
-  just as the remote's dial does. The other level stays as the page showed it.
+- The Auto button and the **Auto** badges next to Brightness and Colour
+  temperature light up when the lamp is in Auto, whether it was started here,
+  with the remote or with MQTT `auto/set`. They light up only once the lamp
+  has said so, never on a guess. Changing a zone, the brightness or the colour
+  temperature here ends Auto, just as the remote's dial does. The other level
+  stays as the page showed it.
 - A value the bridge doesn't know yet shows as **unknown**. The note under
   the drawing says where the state comes from: "State as the bridge knows it:
   what it sent or heard, and what the lamp answered."

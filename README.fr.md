@@ -40,7 +40,7 @@ changement dans le [CHANGELOG](CHANGELOG.md) (en anglais).
 | Réponses de la lampe avec données (ACK) | comptées comme manquantes | acceptées, et lues |
 | État après un redémarrage ou une coupure de courant | affiché éteint ou inconnu jusqu'à la prochaine commande ou un tour de télécommande | lu à la lampe : le premier état publié est le vrai |
 | Niveaux après le bouton Favori de la télécommande | inconnus jusqu'à la prochaine commande ou un tour de molette | lus à la lampe quand la télécommande se tait depuis 5 s |
-| Auto | non suivi | lu à la lampe : un badge sur la page et `auto/state` ; `auto/set` le lance ou l'arrête |
+| Auto | non suivi | lu à la lampe, affiché sur la page et dans `auto/state` ; lancé ou arrêté par le bouton Auto de la page ou `auto/set` |
 | Allumer sur d'autres zones | s'allumait sur les zones mémorisées | les nouvelles zones sont réglées pendant que la lampe est encore éteinte : pas de clignotement |
 | Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client ; états retenus, `-1` si inconnu |
 | Page web | aucune | pilotage, test guidé, état, journal et réglages, en français et en anglais, derrière une authentification Digest |

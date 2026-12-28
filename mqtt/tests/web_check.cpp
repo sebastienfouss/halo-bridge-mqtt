@@ -9,10 +9,11 @@
 
 using namespace esphome::halo_web;
 
-static const char *parse(const char *front, const char *back, const char *bri, const char *temp, Command *cmd) {
+static const char *parse(const char *front, const char *back, const char *bri, const char *temp, Command *cmd,
+                         const char *aut = nullptr) {
   std::string v[FIELD_COUNT];
   const std::string *raw[FIELD_COUNT] = {};
-  const char *in[FIELD_COUNT] = {front, back, bri, temp};
+  const char *in[FIELD_COUNT] = {front, back, bri, temp, aut};
   for (int f = 0; f < FIELD_COUNT; f++)
     if (in[f]) {
       v[f] = in[f];
@@ -45,6 +46,14 @@ int main() {
   // One bad field refuses the whole request: nothing half-applied.
   assert(parse("1", nullptr, nullptr, "9000", &c) != nullptr && !c.has[FIELD_FRONT]);
   assert(strstr(parse(nullptr, "x", nullptr, nullptr, &c), "back") != nullptr);
+  // Auto (2026-12-28): 0 or 1, alone or with the zones, never with a level.
+  assert(parse(nullptr, nullptr, nullptr, nullptr, &c, "1") == nullptr && c.has[FIELD_AUTO] && c.value[FIELD_AUTO] == 1);
+  assert(parse(nullptr, nullptr, nullptr, nullptr, &c, "0") == nullptr && c.value[FIELD_AUTO] == 0);
+  assert(parse("1", nullptr, nullptr, nullptr, &c, "1") == nullptr && c.has[FIELD_FRONT] && c.has[FIELD_AUTO]);
+  assert(strstr(parse(nullptr, nullptr, nullptr, nullptr, &c, "2"), "auto") != nullptr && !c.has[FIELD_AUTO]);
+  assert(parse(nullptr, nullptr, "50", nullptr, &c, "1") != nullptr && !c.has[FIELD_BRIGHTNESS] && !c.has[FIELD_AUTO]);
+  assert(parse(nullptr, nullptr, nullptr, "4000", &c, "0") != nullptr && !c.has[FIELD_TEMPERATURE]);
+  assert(strcmp(FIELD_NAMES[FIELD_AUTO], "auto") == 0);
 
   State s;
   s.status = "waiting for the radio";

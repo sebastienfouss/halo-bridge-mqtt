@@ -38,7 +38,7 @@ bench results are in [docs/protocol.md](docs/protocol.md), each change in the
 | The lamp's ACKs that carry data | counted as missing | accepted, and read |
 | State after a restart or power cut | shown off or unknown until the next command or a turn of the remote | read from the lamp: the first state published is the real one |
 | Levels after the remote's favourite button | unknown until the next command or a turn of the dial | read from the lamp once the remote has been quiet for 5 s |
-| Auto | not tracked | read from the lamp: a badge on the page and `auto/state`; `auto/set` starts or ends it |
+| Auto | not tracked | read from the lamp, shown on the page and in `auto/state`; started or ended with the page's Auto button or `auto/set` |
 | Turning on with other zones | came on with the zones it remembered | the new zones are set while the lamp is still off: no flash |
 | Integration | Home Assistant API (ESPHome) | MQTT, any broker and client; retained states, `-1` when unknown |
 | Web page | none | control, guided test, status, log and settings, in French and English, behind Digest authentication |

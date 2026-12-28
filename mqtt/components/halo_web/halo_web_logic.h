@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. */
+/* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. 2026-12-28: auto. */
 #pragma once
 
 #include <cstddef>
@@ -14,9 +14,10 @@ namespace halo_web {
 using halo_mqtt::MqttValues;
 using halo_mqtt::parse_value;
 
-/* Fields of POST /api/set, in the order they are applied. Matches HaloBridge::apply_level(). */
-enum Field : uint8_t { FIELD_FRONT = 0, FIELD_BACK = 1, FIELD_BRIGHTNESS = 2, FIELD_TEMPERATURE = 3 };
-static constexpr uint8_t FIELD_COUNT = 4;
+/* Fields of POST /api/set, in the order they are applied. Matches HaloBridge::apply_level().
+ * Auto comes last, so front=1&auto=1 lights the front, then starts Auto with it. */
+enum Field : uint8_t { FIELD_FRONT = 0, FIELD_BACK = 1, FIELD_BRIGHTNESS = 2, FIELD_TEMPERATURE = 3, FIELD_AUTO = 4 };
+static constexpr uint8_t FIELD_COUNT = 5;
 extern const char *const FIELD_NAMES[FIELD_COUNT];
 
 struct Command {
@@ -26,7 +27,8 @@ struct Command {
 
 /* raw[i] is the field's value, or nullptr when the request doesn't have it.
  * Returns nullptr when cmd holds at least one valid field, otherwise a French error
- * and an empty cmd. */
+ * and an empty cmd. auto with brightness or temperature is refused: in Auto the lamp
+ * sets both levels itself, and a level ends Auto. */
 const char *parse_command(const std::string *const raw[FIELD_COUNT], Command *cmd);
 
 /* The page's own password, which replaces the default one. */

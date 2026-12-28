@@ -13,7 +13,7 @@ using halo_mqtt::host_name;
 using halo_mqtt::printable_ascii;
 using halo_mqtt::topic_prefix;
 
-const char *const FIELD_NAMES[FIELD_COUNT] = {"front", "back", "brightness", "temperature"};
+const char *const FIELD_NAMES[FIELD_COUNT] = {"front", "back", "brightness", "temperature", "auto"};
 
 namespace {
 struct Range {
@@ -25,6 +25,7 @@ const Range RANGES[FIELD_COUNT] = {
     {0, 1, "back doit valoir 0 ou 1"},
     {1, 100, "brightness doit être un entier de 1 à 100"},
     {2700, 6500, "temperature doit être un entier de 2700 à 6500"},
+    {0, 1, "auto doit valoir 0 ou 1"},
 };
 
 void append_escaped(std::string &out, const std::string &s) {
@@ -65,7 +66,13 @@ const char *parse_command(const std::string *const raw[FIELD_COUNT], Command *cm
     cmd->has[f] = true;
     any = true;
   }
-  return any ? nullptr : "Aucun réglage reconnu : front, back, brightness ou temperature";
+  if (!any)
+    return "Aucun réglage reconnu : front, back, brightness, temperature ou auto";
+  if (cmd->has[FIELD_AUTO] && (cmd->has[FIELD_BRIGHTNESS] || cmd->has[FIELD_TEMPERATURE])) {
+    *cmd = {};
+    return "auto ne se combine ni avec brightness ni avec temperature";
+  }
+  return nullptr;
 }
 
 const char *check_new_password(const std::string &password, const std::string &default_password) {

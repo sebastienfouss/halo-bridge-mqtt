@@ -76,8 +76,7 @@ request leave in a single radio command.
 | `back` | `0` or `1` |
 | `brightness` | `1` to `100`. If both zones are off, the front also turns on. |
 | `temperature` | `2700` to `6500`. Refused while both zones are off. |
-
-There is no parameter for Auto: use MQTT `auto/set`.
+| `auto` | `1` starts Auto with the zones lit, `0` takes the lamp out of Auto at the levels it shows (added 2026-12-28). `1` is refused while both zones are off, and `auto` can't go with `brightness` or `temperature` in the same request (`400`): in Auto the lamp sets both levels itself. |
 
 ```sh
 curl --digest -u admin -d front=1 -d brightness=60 http://192.0.2.20/api/set
@@ -88,9 +87,10 @@ curl --digest -u admin -d front=0 -d back=0 http://192.0.2.20/api/set   # all of
   send `front=0&back=0`.
 - Values follow the MQTT rule: digits and dots only, at most 10 characters, a
   whole number in range. If one value is wrong, nothing is applied (`400`).
-- The fields are applied in this order: front, back, brightness, temperature.
-  A request that turns both zones off and sets a temperature applies the zones,
-  then answers `409` for the temperature.
+- The fields are applied in this order: front, back, brightness, temperature,
+  auto. A request that turns both zones off and sets a temperature applies the
+  zones, then answers `409` for the temperature. `front=1&auto=1` lights the
+  front, then starts Auto with it.
 
 ## `POST /api/pair`
 
@@ -168,11 +168,13 @@ curl --digest -u admin -d reset=1 http://192.0.2.20/api/mqtt
 
 | Code | Message (firmware) | English |
 |---|---|---|
-| 400 | Aucun réglage reconnu : front, back, brightness ou temperature | No known setting: front, back, brightness or temperature |
+| 400 | Aucun réglage reconnu : front, back, brightness, temperature ou auto | No known setting: front, back, brightness, temperature or auto |
 | 400 | front doit valoir 0 ou 1 | front must be 0 or 1 |
 | 400 | back doit valoir 0 ou 1 | back must be 0 or 1 |
 | 400 | brightness doit être un entier de 1 à 100 | brightness must be a whole number from 1 to 100 |
 | 400 | temperature doit être un entier de 2700 à 6500 | temperature must be a whole number from 2700 to 6500 |
+| 400 | auto doit valoir 0 ou 1 | auto must be 0 or 1 |
+| 400 | auto ne se combine ni avec brightness ni avec temperature | auto can't be combined with brightness or temperature |
 | 400 | Mot de passe manquant | Missing password |
 | 400 | Le mot de passe doit faire de 8 à 64 caractères | The password must be 8 to 64 characters long |
 | 400 | Le mot de passe ne doit contenir ni accents ni caractères spéciaux invisibles | The password must not contain accents or invisible special characters |
@@ -192,6 +194,7 @@ curl --digest -u admin -d reset=1 http://192.0.2.20/api/mqtt
 | 409 | Le pont attend encore l'état du S3 | The bridge is still waiting for the S3's state |
 | 409 | Appairage en cours : commande ignorée | Pairing in progress: command ignored |
 | 409 | Allume une zone avant de régler la teinte | Turn a zone on before setting the colour temperature |
+| 409 | Allume une zone avant de lancer Auto | Turn a zone on before starting Auto |
 | 409 | Commande refusée par le pont | Command refused by the bridge |
 | 409 | Radio hors ligne : appairage impossible | Radio offline: can't pair |
 | 409 | Le pont traite déjà une commande, réessaie | The bridge is already handling a command, try again |
