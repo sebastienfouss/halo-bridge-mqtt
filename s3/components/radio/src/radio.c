@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): send like the remote, ask the lamp after boot and once the remote is quiet, optional sniffer. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): send like the remote, ask the lamp after boot, once the remote is quiet and every minute when idle, optional sniffer. */
 #include "radio.h"
 
 #include <stdatomic.h>
@@ -55,6 +55,11 @@
  * once it has been quiet this long: it reads the lamp itself ~3 s after an Auto press.
  */
 #define QUIET_MS 5000u
+/* With everything known, ask the lamp anyway after this long with nothing on
+ * the air: otherwise a lamp that stopped answering (off at the wall) only
+ * shows at the next command, and a remote frame we missed stays wrong.
+ */
+#define POLL_MS 60000u
 
 #define TASK_STACK    6144
 #define TASK_CORE     1
@@ -170,7 +175,8 @@ static void configure(const radio_config_t *c)
                               .wake_lead_ms = WAKE_LEAD_MS,
                               .wake_idle_ms = WAKE_IDLE_MS,
                               .query_retry_ms = QUERY_RETRY_MS,
-                              .quiet_ms = QUIET_MS};
+                              .quiet_ms = QUIET_MS,
+                              .poll_ms = POLL_MS};
     if (c->address != lamp_link.cfg.address) {
         halo_link_init(&lamp_link, &cfg, esp_random());
         has_tx = false;

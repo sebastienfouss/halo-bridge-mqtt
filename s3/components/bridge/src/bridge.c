@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27 (halo-bridge-mqtt): report what was learned from the lamp as a sync. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): report what was learned from the lamp as a sync; a lamp that stops or starts answering again as FAILED and DONE. */
 #include "bridge.h"
 
 #include <stdatomic.h>
@@ -106,6 +106,11 @@ void bridge_state(halo_link_event_t event, const halo_known_t *known)
         [HALO_LINK_REMOTE] = HALO_WIRE_EVENT_REMOTE,
         [HALO_LINK_CANCELLED] = HALO_WIRE_EVENT_CANCELLED,
         [HALO_LINK_LEARNED] = HALO_WIRE_EVENT_SYNC,   /* the lamp said what it shows: the C3 needs no new event */
+        /* Not new events either, so any C3 understands them: it shows "lamp
+         * didn't answer" on FAILED and "ready" on DONE, and nothing else.
+         */
+        [HALO_LINK_SILENT] = HALO_WIRE_EVENT_FAILED,
+        [HALO_LINK_ANSWERED] = HALO_WIRE_EVENT_DONE,
     };
     halo_wire_msg_t m;
     halo_wire_put_state(&m, &(halo_wire_state_t){.event = map[event], .known = *known});

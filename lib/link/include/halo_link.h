@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows, Auto included, once the remote is quiet. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows, Auto included, once the remote is quiet; ask it now and then when all is known, and say when it stops or starts answering again. */
 /* Turns "the lamp should look like this" into radio frames, and keeps track of
  * what the lamp actually is, from our ACKs and from what the remote sends.
  *
@@ -26,6 +26,13 @@
  * has no frame for leaving it (docs/protocol.md). So Auto is known from the
  * lamp's answers. A brightness, temperature or favourite frame ends it; after
  * any other frame it's known only once the lamp has answered again.
+ *
+ * Whether the lamp answers. A round of questions none of whose frames the lamp
+ * ACKs stops at its first frame: the lamp isn't there (off at the wall?), so
+ * the rest would only fill the air. After HALO_LINK_SILENT_ROUNDS such rounds
+ * in a row, SILENT; after that or a FAILED command, ANSWERED once a round gets
+ * an ACK again. With poll_ms, the lamp also gets asked when everything is
+ * known, so that shows even when nobody sends a command.
  */
 #pragma once
 #include <stdbool.h>
@@ -69,9 +76,17 @@ typedef struct {
      * talk at once.
      */
     uint16_t quiet_ms;
+    /* 0: never. Otherwise, with everything known, ask the lamp anyway once
+     * nothing went on the air for this long, ours or the remote's: a lamp that
+     * stopped answering shows, and a remote frame we missed gets put right.
+     * Only with query_retry_ms, which is also the wait after a round it didn't
+     * answer, doubling up to HALO_LINK_QUERY_CAP_MS.
+     */
+    uint32_t poll_ms;
 } halo_link_config_t;
 
 #define HALO_LINK_QUERY_CAP_MS 600000u
+#define HALO_LINK_SILENT_ROUNDS 2u
 
 typedef struct {
     halo_esb_frame_t frame;
@@ -87,6 +102,8 @@ typedef enum {
     HALO_LINK_REMOTE,        /* the remote changed the lamp; known state updated */
     HALO_LINK_CANCELLED,     /* ...and that replaced a target we were still sending */
     HALO_LINK_LEARNED,       /* the lamp said what it shows, and that changed the known state */
+    HALO_LINK_SILENT,        /* it ACKed nothing in HALO_LINK_SILENT_ROUNDS rounds of questions in a row */
+    HALO_LINK_ANSWERED,      /* after SILENT or FAILED: it ACKed a round of questions again */
 } halo_link_event_t;
 
 typedef struct {
@@ -114,7 +131,11 @@ typedef struct {
     bool sending_query;      /* current is a question */
     uint8_t query_left;      /* questions still to get through, the one on the air included; 0: not asking */
     uint32_t query_at_ms;
-    uint32_t query_wait_ms;  /* the next wait, if this round leaves something unknown */
+    uint32_t query_wait_ms;  /* the next wait, if this round leaves something unknown or goes unanswered */
+    /* Whether the lamp answers. */
+    bool round_acked;        /* the lamp ACKed a frame of this round of questions */
+    uint8_t silent_rounds;   /* rounds of questions in a row it ACKed nothing of */
+    bool silent;             /* FAILED or SILENT went out, and no DONE or ANSWERED since */
     /* Frames without state the lamp got since a state frame it may have got:
      * its ACK data is current from the second one (ours and the remote's).
      */
@@ -163,13 +184,14 @@ halo_link_event_t halo_link_acked(halo_link_t *l, const halo_esb_frame_t *ack);
 /* The same, for an ACK whose data we don't have. */
 halo_link_event_t halo_link_result(halo_link_t *l, bool acked);
 
-/* Ask the lamp what it shows when idle, if something is unknown. Doesn't cut
- * short a wait after asking left something unknown.
+/* Ask the lamp what it shows when idle, if something is unknown or it didn't
+ * answer. Doesn't cut short a wait after asking left something unknown.
  */
 void halo_link_query(halo_link_t *l);
 
-/* Whether next() would start asking the lamp now. Never while the remote talks:
- * not before cfg.quiet_ms after its last frame.
+/* Whether next() would start asking the lamp now: something is unknown, it
+ * didn't answer, or cfg.poll_ms went by. Never while the remote talks: not
+ * before cfg.quiet_ms after its last frame.
  */
 bool halo_link_query_due(const halo_link_t *l, uint32_t now_ms);
 

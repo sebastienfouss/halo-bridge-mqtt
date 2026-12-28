@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows; set the lights while off before turning on; Auto from the lamp's answers; ask once the remote is quiet. */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): wake-ups and 3 copies per state like the remote; ask the lamp what it shows; set the lights while off before turning on; Auto from the lamp's answers; ask once the remote is quiet; ask now and then when all is known, and say when the lamp stops or starts answering again. */
 #include "halo_link.h"
 
 #include "halo_payload.h"
@@ -49,6 +49,12 @@ static bool is_state(const uint8_t payload[2])
 static bool all_known(const halo_known_t *k)
 {
     return k->lights_known && k->brightness_known && k->temperature_known && k->auto_known;
+}
+
+/* Something to ask the lamp: what it shows, or whether it's there at all. */
+static bool want_answers(const halo_link_t *l)
+{
+    return !all_known(&l->known) || l->silent_rounds || l->silent;
 }
 
 static void auto_unknown(halo_known_t *k)
@@ -234,6 +240,15 @@ halo_link_event_t halo_link_set_target(halo_link_t *l, const halo_lamp_t *target
     halo_payload_t p;
     if (!l->awaiting_result && !l->copies_left && !plan(l, &p)) {
         drop_target(l);
+        if (l->silent) {
+            /* DONE says the lamp is fine, from what it showed before it went
+             * quiet. Ask it now: one round without an answer says SILENT again.
+             */
+            l->silent = false;
+            l->silent_rounds = HALO_LINK_SILENT_ROUNDS - 1u;
+            l->query_wanted = l->cfg.query_retry_ms != 0;
+            l->query_timed = false;
+        }
         return HALO_LINK_DONE;
     }
     return HALO_LINK_NONE;   /* copies still to send: the last one's result() says DONE */
@@ -301,26 +316,43 @@ static bool idle_for_wake(const halo_link_t *l, uint32_t now_ms)
 
 void halo_link_query(halo_link_t *l)
 {
-    if (l->cfg.query_retry_ms && !all_known(&l->known)) {
+    if (l->cfg.query_retry_ms && want_answers(l)) {
         l->query_wanted = true;
     }
+}
+
+/* Everything known and the lamp answering: whether poll_ms went by with nothing on the air. */
+static bool poll_due(const halo_link_t *l, uint32_t now_ms)
+{
+    if (!l->cfg.poll_ms || !l->cfg.query_retry_ms || want_answers(l)) {
+        return false;
+    }
+    bool ours = !l->sent_any || (int32_t)(now_ms - l->last_ms) >= (int32_t)l->cfg.poll_ms;
+    bool theirs = !l->remote_heard || (uint32_t)(now_ms - l->remote_ms) >= l->cfg.poll_ms;
+    return ours && theirs;
 }
 
 bool halo_link_query_due(const halo_link_t *l, uint32_t now_ms)
 {
     /* Unsigned: right for 49 days after the remote's last frame, then wrong for quiet_ms at most. */
     bool quiet = !l->remote_heard || (uint32_t)(now_ms - l->remote_ms) >= l->cfg.quiet_ms;
-    return l->query_wanted && !l->query_left && !l->has_target && !l->awaiting_result && !all_known(&l->known) &&
-           quiet && (!l->query_timed || (int32_t)(now_ms - l->query_at_ms) >= 0);
+    if (l->query_left || l->has_target || l->awaiting_result || !quiet) {
+        return false;
+    }
+    if (!want_answers(l)) {
+        return poll_due(l, now_ms);
+    }
+    return l->query_wanted && (!l->query_timed || (int32_t)(now_ms - l->query_at_ms) >= 0);
 }
 
 /* After the remote or a command: ask once the remote is quiet, if that left
- * something unknown (a favourite's levels; whether Auto is still on). The lamp
- * was just there, so no wait from an earlier round without answers.
+ * something unknown (a favourite's levels; whether Auto is still on), or the
+ * lamp wasn't answering. The lamp was just there, or may be back: no wait
+ * from an earlier round without answers.
  */
 static void ask_soon(halo_link_t *l)
 {
-    if (l->cfg.query_retry_ms && !all_known(&l->known)) {
+    if (l->cfg.query_retry_ms && want_answers(l)) {
         l->query_wanted = true;
         l->query_timed = false;
         l->query_wait_ms = l->cfg.query_retry_ms;
@@ -335,23 +367,41 @@ static void query_settled(halo_link_t *l)
     l->query_wait_ms = l->cfg.query_retry_ms;
 }
 
-/* The last question is through. */
-static void query_done(halo_link_t *l)
+/* The round of questions is over: the last one is through, or the lamp ACKed none of it. */
+static halo_link_event_t query_done(halo_link_t *l)
 {
-    if (all_known(&l->known)) {
+    halo_link_event_t e = HALO_LINK_NONE;
+    if (l->round_acked) {
+        l->silent_rounds = 0;
+        if (l->silent) {
+            l->silent = false;
+            e = HALO_LINK_ANSWERED;
+        }
+    } else {
+        if (l->silent_rounds < UINT8_MAX) {
+            l->silent_rounds++;
+        }
+        if (!l->silent && l->silent_rounds >= HALO_LINK_SILENT_ROUNDS) {
+            l->silent = true;
+            e = HALO_LINK_SILENT;
+        }
+        l->query_wanted = true;   /* everything known or not: ask again */
+    }
+    if (!want_answers(l)) {
         query_settled(l);
-        return;
+        return e;
     }
     /* No answer, or one we don't understand: maybe the lamp is off at the wall. */
     l->query_timed = true;
     l->query_at_ms = l->last_ms + l->query_wait_ms;
     l->query_wait_ms = l->query_wait_ms * 2u < HALO_LINK_QUERY_CAP_MS ? l->query_wait_ms * 2u : HALO_LINK_QUERY_CAP_MS;
+    return e;
 }
 
 static bool next_query(halo_link_t *l, uint32_t now_ms, halo_link_tx_t *tx)
 {
     if (!l->query_left) {
-        if (l->query_wanted && all_known(&l->known)) {
+        if (l->query_wanted && !want_answers(l)) {
             query_settled(l);
         }
         if (!halo_link_query_due(l, now_ms)) {
@@ -359,6 +409,7 @@ static bool next_query(halo_link_t *l, uint32_t now_ms, halo_link_tx_t *tx)
         }
         l->query_left = QUERY_COUNT;
         l->query_timed = false;
+        l->round_acked = false;
         /* At least one wake-up: the answers are only current from the second frame without state. */
         uint8_t w = idle_for_wake(l, now_ms) ? l->cfg.wake_frames : 0;
         l->wakes_left = w ? w : 1;
@@ -414,26 +465,32 @@ bool halo_link_pending(const halo_link_t *l)
 static halo_link_event_t outcome(halo_link_t *l, bool acked)
 {
     l->awaiting_result = false;
-    if (l->sending_query) {
-        /* A question carries no state either. */
-        if (acked || l->current.attempt >= l->cfg.max_attempts) {
-            l->retrying = false;
-            if (l->query_left && !--l->query_left) {
-                query_done(l);
-            }
+    if (l->sending_query || l->sending_wake) {
+        /* A question or a wake-up carries no state. Wake-ups go before a round
+         * of questions as before a state's copies; query_left says which.
+         */
+        bool asking = l->query_left > 0;
+        l->round_acked |= asking && acked;
+        if (!acked && l->current.attempt < l->cfg.max_attempts) {
+            return HALO_LINK_NONE;   /* tries left */
         }
-        return HALO_LINK_NONE;
-    }
-    if (l->sending_wake) {
-        /* A wake-up carries no state: once through, or out of tries, on to the copies. */
-        if (acked || l->current.attempt >= l->cfg.max_attempts) {
-            l->retrying = false;
-            l->wakes_left = l->wakes_left ? (uint8_t)(l->wakes_left - 1) : 0;
+        l->retrying = false;
+        if (asking && !l->round_acked) {
+            /* Every try of this round's first frame went unanswered: the lamp isn't there. */
+            l->query_left = 0;
+            l->wakes_left = 0;
+            return query_done(l);
+        }
+        if (l->sending_wake) {
+            l->wakes_left = l->wakes_left ? (uint8_t)(l->wakes_left - 1) : 0;   /* on to the questions or copies */
+        } else if (l->query_left && !--l->query_left) {
+            return query_done(l);
         }
         return HALO_LINK_NONE;
     }
     halo_payload_t sent = halo_payload_decode(l->current.frame.payload);
     if (acked) {
+        l->silent_rounds = 0;   /* it's there; whether it shows the state, the copies say */
         l->retrying = false;
         l->copies_left = l->copies_left ? (uint8_t)(l->copies_left - 1) : 0;
         l->copies_acked++;
@@ -454,6 +511,7 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
         forget(&l->known, &sent);
         if (l->current.attempt >= l->cfg.max_attempts) {
             drop_target(l);
+            l->silent = true;     /* the next round it answers says ANSWERED */
             halo_link_query(l);   /* then ask the lamp what it shows */
             return HALO_LINK_FAILED;
         }
@@ -464,6 +522,7 @@ static halo_link_event_t outcome(halo_link_t *l, bool acked)
     halo_payload_t p;
     if (!plan(l, &p)) {
         drop_target(l);
+        l->silent = false;   /* DONE says it's answering */
         ask_soon(l);
         if (l->auto_sent && l->query_wanted) {
             /* The remote reads the lamp ~3 s after its Auto press: wait as long as after the remote. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame, lights set while off, Auto and favourites. */
+/* Modified 2026-12-27, 2026-12-28 (halo-bridge-mqtt): copies, wake-ups, lamp query, a lamp that applies a state on the next frame, lights set while off, Auto and favourites, polling and a lamp that stops answering. */
 #include <stdio.h>
 
 #include "check.h"
@@ -542,8 +542,10 @@ static void test_query_after_boot(void)
     }
 }
 
-/* The lamp off at the wall: no answer. Ask again 30 s later, then 60 s, ...
- * up to 10 minutes, and back to 30 s once it answers.
+/* The lamp off at the wall: no answer. A round stops after every try of its
+ * first frame. Ask again 30 s later, then 60 s, ... up to 10 minutes, and
+ * back to 30 s once it answers. SILENT after the second round, once; ANSWERED
+ * when it answers again.
  */
 static void test_query_backoff(void)
 {
@@ -555,8 +557,10 @@ static void test_query_backoff(void)
     static const uint32_t waits[] = {30000, 60000, 120000, 240000, 480000, 600000, 600000};
     for (unsigned r = 0; r < sizeof waits / sizeof waits[0]; r++) {
         unsigned frames = 0;
-        run(&l, &s, &frames);
-        CHECK(frames == 6 * c.max_attempts, "round %u: %u frames, want every try of 6 frames", r, frames);
+        halo_link_event_t e = run(&l, &s, &frames);
+        CHECK(frames == c.max_attempts, "round %u: %u frames, want every try of one wake-up", r, frames);
+        CHECK(e == (r + 1 == HALO_LINK_SILENT_ROUNDS ? HALO_LINK_SILENT : HALO_LINK_NONE), "round %u: event %d", r,
+              e);
         uint32_t end = sent_at;
         halo_link_query(&l);   /* the C3 saying hello again doesn't cut the wait short */
         CHECK(!halo_link_query_due(&l, end + waits[r] - 1), "round %u: asked again before %u ms", r, waits[r]);
@@ -568,10 +572,12 @@ static void test_query_backoff(void)
     }
     s.miss = 0;
     unsigned frames = 0;
-    run(&l, &s, &frames);
+    CHECK(run(&l, &s, &frames) == HALO_LINK_ANSWERED, "the lamp is back: want ANSWERED");
     CHECK(knows_all(&l.known) && same_lamp(&l.known.lamp, &s.lamp), "the lamp is back but wasn't learned");
 
-    /* A command it doesn't answer: ask at once once it's given up on, then 30 s again. */
+    /* A command it doesn't answer: ask at once once it's given up on, then 30 s
+     * again. The round after FAILED goes unanswered too: no SILENT on top.
+     */
     s.miss = 1.0;
     halo_lamp_t t = s.lamp;
     t.brightness = 0xa0;
@@ -583,6 +589,155 @@ static void test_query_backoff(void)
     CHECK(frames == 0, "the failed command's questions should already be through");
     CHECK(halo_link_query_due(&l, sent_at + 30000) && !halo_link_query_due(&l, sent_at + 29999),
           "after a failed command and an unanswered round: ask again 30 s later");
+}
+
+/* Like the S3 (radio.c): asking once the remote is quiet, polling once a minute. */
+static halo_link_config_t with_poll(void)
+{
+    halo_link_config_t c = with_query();
+    c.quiet_ms = 5000;
+    c.poll_ms = 60000;
+    return c;
+}
+
+/* Two rounds the lamp doesn't answer, from a link that knows everything. */
+static void go_silent(halo_link_t *l, sim_t *s, const halo_link_config_t *c)
+{
+    unsigned frames = 0;
+    s->miss = 1.0;
+    now_ms = sent_at + c->poll_ms;
+    CHECK(run(l, s, &frames) == HALO_LINK_NONE && frames == c->max_attempts,
+          "first unanswered poll: %u frames, want every try of one wake-up", frames);
+    CHECK(!halo_link_query_due(l, sent_at + c->query_retry_ms - 1) && halo_link_query_due(l, sent_at + c->query_retry_ms),
+          "an unanswered poll: ask again %u ms later", c->query_retry_ms);
+    now_ms = sent_at + c->query_retry_ms;
+    CHECK(run(l, s, &frames) == HALO_LINK_SILENT, "the second unanswered round should say SILENT");
+}
+
+/* Everything known: the lamp gets asked once nothing went on the air for
+ * poll_ms, ours or the remote's. A round like the remote's read that changes
+ * nothing, and puts right a remote frame we missed. Unanswered: SILENT after
+ * two rounds, keeping what it last showed; ANSWERED when it's back, and once a
+ * minute again.
+ */
+static void test_poll(void)
+{
+    halo_link_config_t c = with_poll();
+    halo_link_t l;
+    halo_link_init(&l, &c, 36);
+    sim_t s = {.deferred = true, .answers = true,
+               .lamp = {.power = true, .front = true, .back = false, .brightness = 0xc8, .temperature = 72}};
+    unsigned frames = 0;
+    run(&l, &s, &frames);
+    CHECK(knows_all(&l.known) && l.known.auto_known, "setup: all known after boot");
+    CHECK(!halo_link_query_due(&l, sent_at + 59999) && halo_link_query_due(&l, sent_at + 60000),
+          "no poll 60 s after our last frame");
+
+    halo_lamp_t before = s.lamp;
+    now_ms = sent_at + 60000;
+    frames = 0;
+    CHECK(run(&l, &s, &frames) == HALO_LINK_NONE && frames == 6 && same_lamp(&s.lamp, &before),
+          "a poll with nothing new: want 6 frames and no event, got %u frames", frames);
+
+    /* The remote 30 s later: the next poll waits 60 s after it. */
+    now_ms = sent_at + 30000;
+    halo_esb_frame_t f = {.address = LAMP, .pid = 1, .length = 2, .payload = {0xc4, 0xa0}};
+    sim_remote(&s, f.payload);
+    CHECK(halo_link_heard(&l, &f, now_ms) == HALO_LINK_REMOTE, "the remote's brightness frame not taken");
+    uint32_t heard = now_ms;
+    CHECK(!halo_link_query_due(&l, heard + 59999) && halo_link_query_due(&l, heard + 60000),
+          "no poll 60 s after the remote's frame");
+
+    /* A remote frame we missed: the lamp shows the back only. */
+    static const uint8_t missed[2] = {0x83, 0x5e};
+    sim_remote(&s, missed);
+    now_ms = heard + 60000;
+    CHECK(run(&l, &s, &frames) == HALO_LINK_LEARNED && known_true(&l.known, &s.lamp) && knows_all(&l.known) &&
+              l.known.lamp.back && !l.known.lamp.front,
+          "the poll didn't put the missed frame right");
+
+    go_silent(&l, &s, &c);
+    CHECK(knows_all(&l.known) && known_true(&l.known, &s.lamp), "SILENT should keep what the lamp last showed");
+    CHECK(!halo_link_query_due(&l, sent_at + 59999) && halo_link_query_due(&l, sent_at + 60000),
+          "after SILENT: ask again 60 s later");
+    s.miss = 0;
+    now_ms = sent_at + 60000;
+    CHECK(run(&l, &s, &frames) == HALO_LINK_ANSWERED, "the lamp is back: want ANSWERED");
+    CHECK(!halo_link_query_due(&l, sent_at + 59999) && halo_link_query_due(&l, sent_at + 60000),
+          "after ANSWERED: a poll once a minute again");
+}
+
+/* A command the lamp doesn't ACK, then it answers the questions that follow:
+ * ANSWERED, so the C3 says "ready" again. Before, only a command's DONE did,
+ * so the message stayed until the next command (seen on 2026-12-28). Silent
+ * again, then the remote: asked once the remote is quiet, not after the backoff.
+ */
+static void test_answered_after_failed(void)
+{
+    halo_link_config_t c = with_poll();
+    halo_link_t l;
+    halo_link_init(&l, &c, 37);
+    sim_t s = {.deferred = true, .answers = true,
+               .lamp = {.power = true, .front = true, .back = true, .brightness = 0x90, .temperature = 50}};
+    unsigned frames = 0;
+    run(&l, &s, &frames);
+    halo_lamp_t t = s.lamp;
+    t.brightness = 0xa0;
+    halo_link_set_target(&l, &t);
+    s.miss = 1.0;
+    halo_link_tx_t tx;
+    halo_link_event_t e = HALO_LINK_NONE;
+    while (e != HALO_LINK_FAILED && next_tx(&l, &tx)) {
+        e = sim_answer(&l, &s, &tx.frame);
+    }
+    CHECK(e == HALO_LINK_FAILED, "setup: the command should fail");
+    s.miss = 0;
+    CHECK(run(&l, &s, &frames) == HALO_LINK_ANSWERED && knows_all(&l.known) && known_true(&l.known, &s.lamp),
+          "the questions after FAILED were answered: want ANSWERED");
+
+    go_silent(&l, &s, &c);
+    s.miss = 0;
+    now_ms = sent_at + 1000;
+    halo_esb_frame_t f = {.address = LAMP, .pid = 1, .length = 2, .payload = {0xc4, 0xb0}};
+    sim_remote(&s, f.payload);
+    halo_link_heard(&l, &f, now_ms);
+    CHECK(!halo_link_query_due(&l, now_ms + 4999) && halo_link_query_due(&l, now_ms + 5000),
+          "silent, then the remote: ask once the remote is quiet");
+    now_ms += 5000;
+    CHECK(run(&l, &s, &frames) == HALO_LINK_ANSWERED, "...and it answers: want ANSWERED");
+}
+
+/* Silent, then a command the lamp already matches: DONE at once, from what it
+ * last showed, and a round of questions right away. Unanswered: SILENT again.
+ * Answered: nothing to add, DONE already said it's fine.
+ */
+static void test_done_while_silent(void)
+{
+    halo_link_config_t c = with_poll();
+    for (unsigned back = 0; back < 2; back++) {
+        halo_link_t l;
+        halo_link_init(&l, &c, 38 + back);
+        sim_t s = {.deferred = true, .answers = true,
+                   .lamp = {.power = true, .front = true, .back = true, .brightness = 0x90, .temperature = 50}};
+        unsigned frames = 0;
+        run(&l, &s, &frames);
+        go_silent(&l, &s, &c);
+        s.miss = back ? 0 : 1.0;
+        halo_lamp_t same = s.lamp;
+        CHECK(halo_link_set_target(&l, &same) == HALO_LINK_DONE, "back %u: a command it already matches: want DONE",
+              back);
+        CHECK(halo_link_query_due(&l, now_ms), "back %u: after that DONE, ask at once", back);
+        frames = 0;
+        halo_link_event_t e = run(&l, &s, &frames);
+        if (back) {
+            /* One wake-up: the last round's frame went out just now. */
+            CHECK(e == HALO_LINK_NONE && frames == 5, "lamp back: want 5 frames and no event, got %u, event %d",
+                  frames, e);
+        } else {
+            CHECK(e == HALO_LINK_SILENT && frames == c.max_attempts,
+                  "still not there: want SILENT after one wake-up's tries, got %u frames, event %d", frames, e);
+        }
+    }
 }
 
 /* The lamp's ACK data lags a state frame: in the state frame's own ACK and the
@@ -1046,12 +1201,16 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
     halo_lamp_t target = {0}, previous = {0};
     bool promised = false;
     unsigned done = 0, failed = 0, cancelled = 0, broken = 0, frames = 0, learned = 0, wrong = 0, reboots = 0;
+    /* SILENT never twice without DONE or ANSWERED between; ANSWERED only after FAILED or SILENT. */
+    unsigned silent = 0, answered = 0, out_of_order = 0, questions = 0, polls = 0;
+    bool told_quiet = false;
     for (int step = 0; step < 50000; step++) {
         double r = urand();
         if (asks && r < 0.002) {
             /* the S3 restarts: it knows nothing, and asks */
             halo_link_init(&l, c, (uint32_t)step);
             promised = false;
+            told_quiet = false;
             reboots++;
             continue;
         }
@@ -1065,6 +1224,7 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
             }
             promised = halo_link_set_target(&l, &target) == HALO_LINK_DONE;
             done += promised;
+            told_quiet &= !promised;
         } else if (r < 0.35) {
             /* someone uses the remote; the listener hears it */
             uint8_t flags = 0x80 | (test_rand() & 1 ? 0x40 : 0) | 0x01 | (test_rand() & 1 ? 0x04 : 0x02);
@@ -1078,7 +1238,11 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
             now_ms += 4000;   /* a quiet spell: the lamp needs waking again */
         } else {
             halo_link_tx_t tx;
+            /* A poll: a round started with nothing unknown, the lamp answering. */
+            bool idle_and_known = knows_all(&l.known) && l.known.auto_known && !l.query_left && !l.has_target &&
+                                  !l.silent && !l.silent_rounds;
             if (next_tx(&l, &tx)) {
+                polls += idle_and_known && l.query_left;
                 if (tx.attempt > 1 && urand() < 0.1) {
                     /* the remote during the retry gap: the radio checks pending before sending */
                     uint8_t value = (uint8_t)(HALO_BRIGHTNESS_MIN + test_rand() % 179);
@@ -1091,6 +1255,7 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
                     }
                 }
                 frames++;
+                questions += (tx.frame.payload[0] == 0xfe || tx.frame.payload[0] == 0xfd) && tx.attempt == 1;
                 if (urand() < 0.1) {   /* a new target lands while this frame is on the air */
                     halo_lamp_t next = urand() < 0.5 ? previous : target;   /* half the time: dragged back */
                     previous = target;
@@ -1099,13 +1264,23 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
                                                       : (uint8_t)(HALO_BRIGHTNESS_MIN + test_rand() % 179);
                     promised = halo_link_set_target(&l, &target) == HALO_LINK_DONE;
                     done += promised;
+                    told_quiet &= !promised;
                 }
                 halo_link_event_t e = sim_answer(&l, &s, &tx.frame);
                 if (e == HALO_LINK_DONE) {
                     done++;
                     promised = true;
+                    told_quiet = false;
                 }
                 failed += e == HALO_LINK_FAILED;
+                if (e == HALO_LINK_SILENT || e == HALO_LINK_ANSWERED) {
+                    bool says_quiet = e == HALO_LINK_SILENT;
+                    out_of_order += told_quiet == says_quiet;
+                    silent += says_quiet;
+                    answered += !says_quiet;
+                    told_quiet = says_quiet;
+                }
+                told_quiet |= e == HALO_LINK_FAILED;
                 if (e == HALO_LINK_LEARNED) {
                     learned++;
                     wrong += !known_true(&l.known, &s.lamp) || l.has_target;
@@ -1117,13 +1292,17 @@ static void test_soak(const halo_link_config_t *c, bool deferred, unsigned min_d
     printf("  soak (%s): %u frames, %u done, %u failed, %u cancelled by the remote, %u steps with a broken promise\n",
            name, frames, done, failed, cancelled, broken);
     if (asks) {
-        printf("    %u restarts, learned %u times from the lamp's answers, %u of them wrong\n", reboots, learned, wrong);
+        printf("    %u restarts, %u questions, %u polls, learned %u times from the lamp's answers, %u of them wrong; "
+               "%u silent, %u answered again\n",
+               reboots, questions, polls, learned, wrong, silent, answered);
         /* Most restarts get a command before the questions are through, and that teaches the state. */
         CHECK(learned > reboots / 4, "%s: asking barely learned anything (%u times, %u restarts)", name, learned,
               reboots);
     }
     CHECK(broken == 0, "%s: %u steps where the lamp didn't match a target reported DONE", name, broken);
     CHECK(wrong == 0, "%s: %u answers learned that the lamp didn't show", name, wrong);
+    CHECK(out_of_order == 0, "%s: %u SILENT or ANSWERED out of order", name, out_of_order);
+    CHECK(c->poll_ms ? polls > 0 : polls == 0, "%s: %u polls with poll_ms %u", name, polls, (unsigned)c->poll_ms);
     CHECK(done > min_done, "%s: soak barely did anything (%u done)", name, done);
 }
 
@@ -1364,6 +1543,9 @@ int main(void)
     test_copies_and_targets();
     test_query_after_boot();
     test_query_backoff();
+    test_poll();
+    test_answered_after_failed();
+    test_done_while_silent();
     test_query_stale_answers();
     test_heard_remote_questions();
     test_query_yields_to_target();
@@ -1375,5 +1557,8 @@ int main(void)
     test_soak(&remote_cfg, true, 300, "like the remote, lamp as on the bench");
     halo_link_config_t asking = with_query();
     test_soak(&asking, true, 300, "like the remote, asking the lamp");
+    halo_link_config_t polling = asking;
+    polling.poll_ms = 3000;   /* shorter than the soak's quiet spells, so polls come often */
+    test_soak(&polling, true, 300, "like the remote, asking the lamp and polling");
     return check_report("test_link");
 }
