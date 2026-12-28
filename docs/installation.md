@@ -155,8 +155,12 @@ compile downloads ESPHome's own ESP-IDF, 2.8 GB on our Mac (in
 esphome run halo-mqtt.yaml --device PORT
 ```
 
-Not tested: our C3 already ran ESPHome, so we only updated it over the air.
-The port shows up the same way as the S3's.
+We tested it once, on a new
+[Seeed XIAO ESP32C3](wiring.md#seeed-xiao-esp32c3-tested): the image built by
+`esphome compile`, uploaded with `esphome upload halo-mqtt.yaml --device PORT`.
+We had erased the board first with `esptool --port PORT erase_flash`
+(esptool 5.3.1); we didn't try without. The port shows up the same way as the
+S3's (`/dev/cu.usbmodem…` on macOS).
 
 **Updates, over Wi-Fi (OTA).** First close every tab open on the bridge's
 page, on every browser and the phone, and wait about 30 s. With tabs open,

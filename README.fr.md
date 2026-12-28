@@ -54,21 +54,24 @@ changement dans le [CHANGELOG](CHANGELOG.md) (en anglais).
 ## Matériel
 
 - [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/) : la radio.
-- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) : Wi-Fi, MQTT et la page web.
+- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) ou [Seeed XIAO ESP32C3](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/), qui a un connecteur U.FL pour une antenne externe : Wi-Fi, MQTT et la page web.
 - 4 fils et un câble USB-C. Chaque carte alimente les deux.
 - Une BenQ ScreenBar Halo (première génération) et sa télécommande.
 
-Un C3 à antenne externe n'a pas été testé : voir le
-[câblage](docs/wiring.md#a-c3-with-an-external-antenna-not-tested).
+L'ESP32-C3 Super Mini Plus, une autre carte à antenne externe, n'a pas été
+testé ([câblage](docs/wiring.md#esp32-c3-super-mini-plus-not-tested)).
 
 ## Câblage
 
-| ESP32-C3 | | ESP32-S3 |
-|---|:---:|---|
-| 5V | — | 5V |
-| GND | — | GND |
-| GPIO8 (TX) | → | GPIO2 (RX) |
-| GPIO7 (RX) | ← | GPIO1 (TX) |
+| ESP32-C3 | XIAO ESP32C3 | | ESP32-S3 |
+|---|---|:---:|---|
+| 5V | VUSB | — | 5V |
+| GND | GND | — | GND |
+| GPIO8 (TX) | D8 | → | GPIO2 (RX) |
+| GPIO7 (RX) | D5 | ← | GPIO1 (TX) |
+
+Sur le XIAO, suis les noms D du tableau : D7 n'est pas GPIO7 (détails dans le
+[câblage](docs/wiring.md#seeed-xiao-esp32c3-tested)).
 
 La liaison tourne à 115200 bauds. Ne branche **qu'un câble USB à la fois** :
 chaque carte alimente l'autre par le fil 5V. Schéma et détails :
@@ -181,7 +184,7 @@ domestique et change le mot de passe par défaut. Voir [SECURITY.md](SECURITY.md
   La télécommande semble envoyer elle-même les niveaux du favori ; ce n'est
   pas prouvé ([protocole](docs/protocol.md#auto-and-favourite)). Aucune
   commande ne déclenche le favori.
-- Non testé : un C3 à antenne externe, Linux et Windows, plusieurs lampes,
+- Non testé : l'ESP32-C3 Super Mini Plus, Linux et Windows, plusieurs lampes,
   un fonctionnement sur plusieurs jours, et la configuration Home Assistant
   (`esphome/halo-bridge.yaml`) avec le nouveau S3.
 

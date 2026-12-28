@@ -52,21 +52,24 @@ bench results are in [docs/protocol.md](docs/protocol.md), each change in the
 ## Hardware
 
 - [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/): the radio.
-- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/): Wi-Fi, MQTT and the web page.
+- [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) or [Seeed XIAO ESP32C3](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/), which has a U.FL connector for an external antenna: Wi-Fi, MQTT and the web page.
 - 4 wires and one USB-C cable. Either board powers both.
 - A BenQ ScreenBar Halo (first generation) and its remote.
 
-A C3 with an external antenna was not tested: see
-[wiring](docs/wiring.md#a-c3-with-an-external-antenna-not-tested).
+The ESP32-C3 Super Mini Plus, another external-antenna board, was not tested
+([wiring](docs/wiring.md#esp32-c3-super-mini-plus-not-tested)).
 
 ## Wiring
 
-| ESP32-C3 | | ESP32-S3 |
-|---|:---:|---|
-| 5V | — | 5V |
-| GND | — | GND |
-| GPIO8 (TX) | → | GPIO2 (RX) |
-| GPIO7 (RX) | ← | GPIO1 (TX) |
+| ESP32-C3 | XIAO ESP32C3 | | ESP32-S3 |
+|---|---|:---:|---|
+| 5V | VUSB | — | 5V |
+| GND | GND | — | GND |
+| GPIO8 (TX) | D8 | → | GPIO2 (RX) |
+| GPIO7 (RX) | D5 | ← | GPIO1 (TX) |
+
+On the XIAO, use the D labels in the table: D7 is not GPIO7 (details in
+[wiring](docs/wiring.md#seeed-xiao-esp32c3-tested)).
 
 The link runs at 115200 baud. Plug in **one USB cable at a time**: each
 board powers the other through the 5V wire. Diagram and details:
@@ -173,7 +176,7 @@ change the default password. See [SECURITY.md](SECURITY.md).
   remote seems to send the favourite's levels itself; that is not proven
   ([protocol](docs/protocol.md#auto-and-favourite)). There is no command for
   the favourite.
-- Not tested: a C3 with an external antenna, Linux and Windows, several lamps,
+- Not tested: the ESP32-C3 Super Mini Plus, Linux and Windows, several lamps,
   running for days, and the Home Assistant configuration
   (`esphome/halo-bridge.yaml`) with the new S3.
 

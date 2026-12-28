@@ -116,7 +116,9 @@ untested:
 - lower `output_power` in `halo-mqtt.yaml`: ours is `17dB`, and upstream's
   example uses `8.5dB` for C3 boards that struggle at full power;
 - try another USB power supply;
-- use a C3 with an external antenna ([wiring](wiring.md#a-c3-with-an-external-antenna-not-tested)).
+- use a C3 with an external antenna. The
+  [XIAO ESP32C3](wiring.md#seeed-xiao-esp32c3-tested) works with the bridge,
+  but we haven't measured whether it reduces these drops.
 
 Meanwhile, have your MQTT clients wait for `available` = `1`, or send again.
 

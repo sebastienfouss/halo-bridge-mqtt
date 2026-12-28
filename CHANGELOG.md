@@ -4,6 +4,20 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
+## Unreleased
+
+### Docs: the Seeed XIAO ESP32C3 is tested (2026-12-28)
+
+- The [Seeed XIAO ESP32C3](docs/wiring.md#seeed-xiao-esp32c3-tested), with an
+  external antenna on its U.FL connector, works with the S3 Super Mini on the
+  same `halo-mqtt.yaml`. Wiring: TX = D8 (GPIO8), RX = D5 (GPIO7), 5V on
+  VUSB, GND; D7 is not GPIO7.
+- The first flash of a C3 over USB is now tested, on that board
+  ([installation](docs/installation.md#3-the-c3-wi-fi-mqtt-web-page)).
+- The ESP32-C3 Super Mini Plus is still not tested.
+- Files: `README.md`, `README.fr.md`, `docs/wiring.md`,
+  `docs/installation.md`, `docs/troubleshooting.md`.
+
 ## mqtt-v1.2.0 (2026-12-28)
 
 ### C3: an Auto button on the web page (2026-12-28)

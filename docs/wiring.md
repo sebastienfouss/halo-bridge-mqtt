@@ -5,31 +5,34 @@
 | Part | Role |
 |---|---|
 | [ESP32-S3 Super Mini](https://www.espboards.dev/esp32/esp32-s3-super-mini/) | Radio: talks to the lamp at 2405 MHz through its own 2.4 GHz radio |
-| [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) | Wi-Fi: MQTT and the web page |
+| [ESP32-C3 Super Mini](https://www.espboards.dev/esp32/esp32-c3-super-mini/) or [Seeed XIAO ESP32C3](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/) | Wi-Fi: MQTT and the web page. The XIAO takes an external antenna ([below](#seeed-xiao-esp32c3-tested)) |
 | 4 wires | 5V, GND and the two serial lines between the boards |
 | 1 USB-C cable and a USB power supply | Powers both boards, through either one |
 | BenQ ScreenBar Halo (1st generation) and its remote | The lamp, and the remote the bridge pairs with |
 
-We tested with one lamp and one remote.
+We tested with one lamp and one remote, and with each of the two C3 boards.
 
 ## Wiring
 
 Unplug the USB cable before you touch the wires.
 
-| ESP32-C3 | direction | ESP32-S3 |
-|---|:---:|---|
-| 5V | — | 5V |
-| GND | — | GND |
-| GPIO8 (TX) | → | GPIO2 (RX) |
-| GPIO7 (RX) | ← | GPIO1 (TX) |
+| ESP32-C3 | XIAO ESP32C3 | direction | ESP32-S3 |
+|---|---|:---:|---|
+| 5V | VUSB | — | 5V |
+| GND | GND | — | GND |
+| GPIO8 (TX) | D8 | → | GPIO2 (RX) |
+| GPIO7 (RX) | D5 | ← | GPIO1 (TX) |
+
+On the XIAO, the pin labels (D5, D8…) are not GPIO numbers: RX is D5
+(GPIO7), and D7 is not GPIO7.
 
 ```mermaid
 flowchart LR
-  subgraph C3["ESP32-C3 Super Mini"]
-    a5[5V]
+  subgraph C3["ESP32-C3 (Super Mini or XIAO)"]
+    a5["5V (XIAO: VUSB)"]
     ag[GND]
-    a8[GPIO8 TX]
-    a7[GPIO7 RX]
+    a8["GPIO8 TX (XIAO: D8)"]
+    a7["GPIO7 RX (XIAO: D5)"]
   end
   subgraph S3["ESP32-S3 Super Mini"]
     b5[5V]
@@ -45,7 +48,7 @@ flowchart LR
 
 Where the pins come from:
 - C3: `uart:` in `mqtt/halo-mqtt.yaml` (`tx_pin: GPIO8`, `rx_pin: GPIO7`,
-  `baud_rate: 115200`).
+  `baud_rate: 115200`). Both C3 boards run this file unchanged.
 - S3: `s3/main/Kconfig.projbuild` (UART1, TX GPIO1 and RX GPIO2 by default;
   `s3/sdkconfig.defaults` keeps them). The S3 always runs at 115200 baud
   (`s3/components/bridge/src/bridge.c`).
@@ -89,11 +92,25 @@ With the C3 soldered on, flash the S3 with `--before usb-reset` (see
 [installation](installation.md#flash)). We have not built this stack
 ourselves.
 
-## A C3 with an external antenna: not tested
+## A C3 with an external antenna
 
 The C3 is the board that needs a good Wi-Fi signal (see
-[troubleshooting](troubleshooting.md#commands-sometimes-get-lost)). The usual
-external-antenna board is the
+[troubleshooting](troubleshooting.md#commands-sometimes-get-lost)).
+
+### Seeed XIAO ESP32C3: tested
+
+The [Seeed XIAO ESP32C3](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/) works with the S3 Super Mini (tested on
+2026-12-28, with one lamp and one remote):
+- **Antenna**: an external antenna on its U.FL connector.
+- **Pins**: TX = D8 (GPIO8), RX = D5 (GPIO7), 5V on VUSB, and GND. D7 is not
+  GPIO7.
+- **Firmware**: the same `halo-mqtt.yaml`, unchanged, `output_power: 17dB`
+  included. Its first flash was over USB (see
+  [installation](installation.md#3-the-c3-wi-fi-mqtt-web-page)).
+
+### ESP32-C3 Super Mini Plus: not tested
+
+Another external-antenna board is the
 [ESP32-C3 Super Mini Plus](https://www.espboards.dev/esp32/esp32-c3-super-mini-plus/).
 Nobody has tried it with this bridge. Here is what its espboards.dev page says
 (read on 2026-12-27):
