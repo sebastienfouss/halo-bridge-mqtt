@@ -136,8 +136,7 @@ counted as missing. The fix accepts both.
 
 ### Auto and favourite
 
-Measured with the sniffer build on 2026-12-28 (`halo-loxone/pas-a-pas.md` has
-each step):
+Measured with the sniffer build on 2026-12-28, one gesture at a time:
 
 - **Auto starts** with the remote's Auto button: `E1 01`, 3 times. The lamp sets
   both levels itself and blinks slowly once. On the bench it went from 56 % to

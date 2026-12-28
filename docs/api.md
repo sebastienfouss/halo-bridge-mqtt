@@ -77,6 +77,8 @@ request leave in a single radio command.
 | `brightness` | `1` to `100`. If both zones are off, the front also turns on. |
 | `temperature` | `2700` to `6500`. Refused while both zones are off. |
 
+There is no parameter for Auto: use MQTT `auto/set`.
+
 ```sh
 curl --digest -u admin -d front=1 -d brightness=60 http://192.0.2.20/api/set
 curl --digest -u admin -d front=0 -d back=0 http://192.0.2.20/api/set   # all off

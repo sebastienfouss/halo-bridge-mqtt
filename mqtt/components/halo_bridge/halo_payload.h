@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only */ /* Modified 2026-12-28 (halo-bridge-mqtt): encodes the remote's Auto frame. */
 /* The two payload bytes of a command: [flags][value].
  *
  * Every state frame is absolute (power, both lights, one setting), so a lost

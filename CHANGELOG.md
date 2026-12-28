@@ -4,7 +4,7 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
-## Unreleased
+## mqtt-v1.1.0 (2026-12-28)
 
 ### Auto: shown on the web page, MQTT `auto/state` and `auto/set`; the lamp read again after a favourite (2026-12-28)
 
@@ -39,7 +39,14 @@ Measured with the sniffer build first; see "Auto and favourite" in
   `mqtt/components/halo_bridge/`, `mqtt/components/halo_mqtt/`.
 - No command for favourite.
 - Tests: `test/test_link.c` (a simulated lamp with Auto and favourite, the
-  bench's frames), `test/test_wire.c`, `mqtt/tests/`.
+  bench's frames), `test/test_wire.c`, `test/test_payload.c`, `mqtt/tests/`.
+- **Documentation.** The READMEs open with the fix and the table of what this
+  project adds to v1.0.0. Corrected: `esphome/` is no longer unchanged (its
+  copies of `lib/` files follow), and `lib/wire` gained the Auto bits
+  (compatibility in [docs/installation.md](docs/installation.md#7-going-back)).
+  Control screenshots with the Auto badge, and `auto/state` = `-1` in
+  [docs/troubleshooting.md](docs/troubleshooting.md). `halo_payload.h` gains
+  its modification notice.
 
 ## mqtt-v1.0.0 (2026-12-28)
 

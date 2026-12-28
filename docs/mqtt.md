@@ -27,6 +27,7 @@ All topics are relative to `<prefix>/`.
   again every time it reconnects to the broker, so an old command is applied
   again after every reboot. To delete one: `mosquitto_pub -t <topic> -r -n`.
 - The bridge subscribes at QoS 0.
+- There is no command for the remote's favourite button.
 - A payload must contain only digits and dots, be at most 10 characters long
   and be a whole number in range. `50` and `50.0` are accepted. `50.5`, `50,0`,
   `-1`, `on` and `true` are ignored without any reply.

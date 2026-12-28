@@ -6,7 +6,7 @@
 |---|---|
 | `lib/` | Pure C without ESP-IDF, tested on a PC. Each folder is also an ESP-IDF component: `lamp` (the lamp's radio frames, payload bits, lamp state), `modem` (modulator, demodulator, frame detector, listener), `link` (what to send to the lamp, retries, copies, wake-ups, questions), `wire` (the serial protocol between the C3 and the S3). |
 | `s3/` | The S3's ESP-IDF project. `components/phy_s3` is the radio access, adapted from other projects and frozen. `components/listener` captures and decodes. `components/radio` is the radio task, with the optional sniffer in `sniff.c`. `components/bridge` is the serial link to the C3. |
-| `esphome/` | Upstream's C3 firmware for Home Assistant, unchanged. |
+| `esphome/` | Upstream's C3 firmware for Home Assistant. Only its copies of `lib/` files changed (`halo_lamp.h`, `halo_payload.c`, `halo_payload.h`, `halo_wire.c`); `make sync` keeps them in step and `make test` checks them. |
 | `mqtt/` | This fork's C3 firmware: `halo-mqtt.yaml`; `components/halo_bridge` (upstream's component, with `halo_levels` and the changes for MQTT); `components/halo_mqtt` (topics and settings); `components/halo_web` (web page and API); `web/index.html`; `tests/`. |
 | `test/` | Host tests for `lib/`, with a simulated radio channel. |
 | `tools/` | Upstream's dev tools: a PC stand-in for the C3, an S3 bench firmware, a capture replay ([tools/README.md](../tools/README.md)). |

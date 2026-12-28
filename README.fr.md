@@ -6,55 +6,50 @@ MQTT et une page web pour la BenQ ScreenBar Halo de première génération, sans
 perdre sa télécommande. N'importe quel client MQTT peut la piloter : Loxone,
 Node-RED, Home Assistant via MQTT, ou un script.
 
+**Il corrige les commandes que la lampe n'appliquait pas.** Sur notre lampe,
+la v1.0.0 de [screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+d'ESPBoards recevait un ACK pour chaque commande, mais seuls 2 pas de zone sur
+8 s'affichaient : les deux extinctions. La lampe n'applique les zones, la
+luminosité et la teinte d'une trame qu'une fois qu'une autre trame la suit, et
+la v1.0.0 envoie une seule trame par état
+([issue #1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1) du
+projet d'origine). Le S3 de ce fork envoie les états comme la télécommande :
+8 pas de zone sur 8, avec la luminosité et la teinte appliquées.
+
 **Client MQTT** ⇄ broker ⇄ Wi-Fi ⇄ **ESP32-C3** (ESPHome) ⇄ UART ⇄ **ESP32-S3** ⇄ 2405 MHz ⇄ **lampe** et sa télécommande
 
-Basé sur [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
-v1.0.0, qui pilote la lampe depuis Home Assistant. Ce fork garde sa radio S3
-et son pont C3. Il fait émettre au S3 les trames d'état comme la
-télécommande, et ajoute MQTT et une page web au C3. Le README d'origine est
-conservé dans [README.upstream.md](README.upstream.md) (en anglais).
+Construit sur le travail d'ESPBoards : sa radio S3, son composant C3 et le
+protocole série entre les deux sont la base de ce fork (voir les
+[crédits](#crédits)). Son README est conservé dans
+[README.upstream.md](README.upstream.md) (en anglais).
 
 Non officiel : sans lien avec BenQ ni ESPBoards, ni approuvé par eux (voir
 l'[avertissement](#avertissement)). Construit et testé avec une Halo 1, une
 télécommande et un pont.
 
-<img src="docs/screenshots/control-fr.png" alt="L'onglet Piloter de la page web du pont, en mode démo" width="320"> <img src="docs/screenshots/settings-fr.png" alt="L'onglet Réglages : appairage, client MQTT, mot de passe et langue" width="320">
+## Ce que ce projet apporte
 
-## Ce que ça fait
-
-- **Zones avant** et **arrière**, chacune allumée ou éteinte, plus la
-  luminosité (1–100 %) et la température de couleur (2700–6500 K), par MQTT.
-  Les deux zones partagent une même luminosité et une même teinte, comme sur
-  la lampe.
-- **Les états** tels que le pont les connaît, retenus : ce qu'il a envoyé ou
-  entendu de la télécommande, et ce que la lampe a répondu. Après une coupure
-  de courant, le pont interroge la lampe : le premier état publié est donc le
-  vrai.
-- **Une page web** sur le C3 : pilotage, test guidé en 10 étapes, état du
-  pont et réglages (appairage, client MQTT et préfixe des sujets, mot de passe
-  de la page), en français ou en anglais. Authentification Digest, avec
-  `admin` / `admin` tant que tu n'as pas choisi ton mot de passe.
-- **La télécommande fonctionne toujours**, et ses changements apparaissent
-  sur MQTT.
-
-## Différences avec ESPBoards v1.0.0
+Par rapport à ESPBoards v1.0.0, sur une lampe. Les captures, les causes et les
+résultats au banc sont dans [docs/protocol.md](docs/protocol.md), chaque
+changement dans le [CHANGELOG](CHANGELOG.md) (en anglais).
 
 | | ESPBoards v1.0.0 | Ce projet |
 |---|---|---|
-| Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client |
-| Réglages | dans le YAML, puis reflasher | broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web |
-| Page web | aucune | pilotage, test guidé, état, réglages, français et anglais |
-| Appairage | bouton Home Assistant | bouton de la page ou sujet `pair` |
+| **Commandes appliquées**, sur notre lampe | 2 pas de zone sur 8 (les deux extinctions) | 8 sur 8 par MQTT, luminosité et teinte aussi ; le test guidé 10 sur 10 |
 | Émission d'un état (S3) | une trame | comme la télécommande : deux réveils après un repos, puis 3 copies espacées de 100 ms, chacune avec un nouveau PID |
-| Changements de zone, de luminosité et de teinte, sur notre lampe | 2 étapes de zone sur 8 appliquées (seulement les deux extinctions) | 8 sur 8, plus luminosité et teinte ; le test guidé 10 sur 10 |
-| Allumer sur d'autres zones | — | les zones sont réglées pendant que la lampe est encore éteinte, donc les anciennes ne clignotent pas |
-| Après une coupure de courant | état inconnu jusqu'à la prochaine commande ou un tour de télécommande | le S3 interroge la lampe ; le vrai état est publié au démarrage |
-| Niveaux renvoyés | — | l'état reprend la luminosité ou la teinte envoyée (3400 reste 3400) |
+| Réponses de la lampe avec données (ACK) | comptées comme manquantes | acceptées, et lues |
+| État après un redémarrage ou une coupure de courant | affiché éteint ou inconnu jusqu'à la prochaine commande ou un tour de télécommande | lu à la lampe : le premier état publié est le vrai |
+| Niveaux après le bouton Favori de la télécommande | inconnus jusqu'à la prochaine commande ou un tour de molette | lus à la lampe quand la télécommande se tait depuis 5 s |
+| Auto | non suivi | lu à la lampe : un badge sur la page et `auto/state` ; `auto/set` le lance ou l'arrête |
+| Allumer sur d'autres zones | s'allumait sur les zones mémorisées | les nouvelles zones sont réglées pendant que la lampe est encore éteinte : pas de clignotement |
+| Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client ; états retenus, `-1` si inconnu |
+| Page web | aucune | pilotage, test guidé, état, journal et réglages, en français et en anglais, derrière une authentification Digest |
+| Réglages | dans le YAML, puis reflasher | broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web, sans reflasher |
+| Appairage | bouton Home Assistant | bouton de la page ou sujet `pair` |
+| Niveaux renvoyés | — | l'état reprend le niveau envoyé (3400 K reste 3400) |
 | Tests et CI | tests sur PC, compilation du C3 | aussi les tests des composants du C3, la compilation du C3 MQTT et celle du S3 au commit ESP-IDF imposé |
 
-Les changements du S3, et les captures de la télécommande qui les ont
-guidés, sont dans [docs/protocol.md](docs/protocol.md) et le
-[CHANGELOG](CHANGELOG.md) (en anglais).
+<img src="docs/screenshots/control-fr.png" alt="L'onglet Piloter de la page web du pont, en mode démo, lampe en Auto" width="320"> <img src="docs/screenshots/settings-fr.png" alt="L'onglet Réglages : appairage, client MQTT, mot de passe et langue" width="320">
 
 ## Matériel
 
@@ -130,8 +125,9 @@ essayés. Les étapes complètes, les versions et les pièges sont dans
 
 ## MQTT
 
-Les sujets sont sous le préfixe (`benq/halo` par défaut). Publie les
-commandes **sans retain**.
+Les sujets sont sous le préfixe (`benq/halo` par défaut). Les deux zones
+partagent une même luminosité et une même teinte, comme sur la lampe. Publie
+les commandes **sans retain**.
 
 | Commande | Charge | État | Charge |
 |---|---|---|---|
@@ -181,6 +177,10 @@ domestique et change le mot de passe par défaut. Voir [SECURITY.md](SECURITY.md
 - D'après le projet d'origine, non retesté ici : la molette de la
   télécommande repart de sa propre dernière valeur tant que la télécommande
   ne s'est pas endormie puis réveillée.
+- Auto et le favori ont été mesurés avec une télécommande et un seul favori.
+  La télécommande semble envoyer elle-même les niveaux du favori ; ce n'est
+  pas prouvé ([protocole](docs/protocol.md#auto-and-favourite)). Aucune
+  commande ne déclenche le favori.
 - Non testé : un C3 à antenne externe, Linux et Windows, plusieurs lampes,
   un fonctionnement sur plusieurs jours, et la configuration Home Assistant
   (`esphome/halo-bridge.yaml`) avec le nouveau S3.
@@ -197,7 +197,7 @@ domestique et change le mot de passe par défaut. Voir [SECURITY.md](SECURITY.md
 | `mqtt/components/halo_web` | Le serveur de la page web, son API HTTP et son mot de passe. |
 | `mqtt/web/index.html` | La page web, intégrée au firmware du C3. |
 | `mqtt/tests` | Les tests des composants du C3 (`check.sh`). |
-| `esphome/` | La configuration Home Assistant d'origine pour le C3, inchangée. |
+| `esphome/` | La configuration Home Assistant d'origine pour le C3. Seules ses copies de fichiers de `lib/` ont changé (`halo_lamp.h`, `halo_payload.c`, `halo_payload.h`, `halo_wire.c`), tenues à jour par `make sync`. La CI la compile ; pas testée sur une lampe. |
 | `test/`, `tools/` | Les tests sur PC (avec les nouveaux cas du simulateur de lampe) et les outils. |
 
 ## Documentation (en anglais)

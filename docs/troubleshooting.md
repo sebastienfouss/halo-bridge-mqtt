@@ -77,6 +77,15 @@ cutting the bridge's power:
 
 `brightness/state` = `0` means the lamp is off, not that the value is unknown.
 
+**`auto/state` stays at `-1`.** Auto is known only from the lamp's answers.
+- An S3 older than mqtt-v1.1.0 never reports Auto: the other states work, and
+  `auto/state` stays `-1`. The serial protocol version is the same, so there
+  is no `radio firmware mismatch`. Flash the S3 from the same release as the
+  C3.
+- Otherwise the lamp hasn't answered yet. After a restart, after the remote's
+  Auto button or a favourite, and after `auto/set`, the S3 asks it within a
+  few seconds; a lamp without power never answers.
+
 ### Values come back slightly different
 
 The lamp has 101 colour-temperature steps and 179 brightness steps. The

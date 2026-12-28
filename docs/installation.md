@@ -238,8 +238,11 @@ esptool --chip esp32s3 -p PORT --before usb-reset write-flash 0x0 screenbar-halo
 This is upstream's command. That merged image also covers the NVS. We did not
 run it: we only checked, read-only with `esptool verify-flash`, that the S3
 matched v1.0.0's bootloader, partition table and app before our first flash.
-The C3 and the S3 speak the same serial protocol in both versions (`lib/wire`
-has not changed since v1.0.0). An earlier version of this repository's C3
+The C3 and the S3 speak serial protocol version 1 in both versions, so each
+accepts the other. Since mqtt-v1.1.0, `lib/wire/src/halo_wire.c` adds two bits
+for Auto to the lights byte (`0x10` and `0x20`), which older code ignores:
+with an S3 older than mqtt-v1.1.0, `auto/state` stays `-1` and `auto/set` is
+ignored; with an older C3, Auto just doesn't show. An earlier version of this repository's C3
 firmware ran against the v1.0.0 S3 during our diagnosis, with the zone-change
 bug this fork fixes.
 

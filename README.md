@@ -6,51 +6,48 @@ MQTT and a web page for the first-generation BenQ ScreenBar Halo, with its own
 remote still working. Any MQTT client can drive it: Loxone, Node-RED, Home
 Assistant through MQTT, or a script.
 
+**It fixes commands the lamp didn't apply.** On our lamp, ESPBoards'
+[screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
+v1.0.0 got an ACK for every command, but only 2 of 8 zone steps showed: the
+two "all off" ones. The lamp applies the zones, brightness and colour
+temperature of a frame only once another frame follows, and v1.0.0 sends one
+frame per state ([issue #1](https://github.com/ESPBoards/screenbar-halo-bridge/issues/1)
+upstream). This fork's S3 sends states the way the remote does: 8 of 8 zone
+steps, with brightness and colour temperature applied.
+
 **MQTT client** ⇄ broker ⇄ Wi-Fi ⇄ **ESP32-C3** (ESPHome) ⇄ UART ⇄ **ESP32-S3** ⇄ 2405 MHz ⇄ **lamp** and its remote
 
-Based on [ESPBoards/screenbar-halo-bridge](https://github.com/ESPBoards/screenbar-halo-bridge)
-v1.0.0, which drives the lamp from Home Assistant. This fork keeps its S3
-radio and C3 bridge, makes the S3 send state frames the way the remote does,
-and adds MQTT and a web page on the C3. The original README is kept as
-[README.upstream.md](README.upstream.md).
+Built on ESPBoards' work: its S3 radio, its C3 component and the serial
+protocol between them are the base of this fork (see [Credits](#credits)).
+Its README is kept as [README.upstream.md](README.upstream.md).
 
 Unofficial: not affiliated with or endorsed by BenQ or ESPBoards (see
 [Disclaimer](#disclaimer)). Built and tested with one Halo 1, one remote and
 one bridge.
 
-<img src="docs/screenshots/control-en.png" alt="The Control tab of the bridge's web page, in demo mode" width="320"> <img src="docs/screenshots/settings-en.png" alt="The Settings tab: pairing, MQTT client, password and language" width="320">
+## What this project adds
 
-## What you get
-
-- **Front** and **back** zones, each on or off, plus brightness (1–100 %)
-  and colour temperature (2700–6500 K), over MQTT. The two zones share one
-  brightness and one colour temperature, as on the lamp.
-- **States** as the bridge knows them, retained: what it sent or heard from
-  the remote, and what the lamp answered. After a power cut the bridge asks
-  the lamp, so the first state it publishes is the real one.
-- **A web page** on the C3: control, a guided 10-step test, the bridge's
-  status, and settings (pairing, MQTT client and topic prefix, page
-  password), in French or English. Digest authentication, with `admin` /
-  `admin` until you set your own password.
-- **The remote keeps working**, and its changes show up on MQTT.
-
-## Differences from ESPBoards v1.0.0
+Compared with ESPBoards v1.0.0, on one lamp. The captures, the causes and the
+bench results are in [docs/protocol.md](docs/protocol.md), each change in the
+[CHANGELOG](CHANGELOG.md).
 
 | | ESPBoards v1.0.0 | This project |
 |---|---|---|
-| Integration | Home Assistant API (ESPHome) | MQTT, any broker and client |
-| Settings | in the YAML, then reflash | broker, port, user, password, topic prefix and page password from the web page |
-| Web page | none | control, guided test, status, settings, French and English |
-| Pairing | Home Assistant button | page button or the `pair` topic |
+| **Commands applied**, on our lamp | 2 of 8 zone steps (the two "all off" ones) | 8 of 8 over MQTT, brightness and colour temperature too; the guided test 10 of 10 |
 | Sending a state (S3) | one frame | like the remote: two wake-ups after a rest, then 3 copies 100 ms apart, each with a new PID |
-| Zone, brightness and colour changes, on our lamp | 2 of 8 zone steps applied (only the two "off" ones) | 8 of 8, plus brightness and colour temperature; the guided test 10 of 10 |
-| Turning on with other zones | — | the zones are set while the lamp is still off, so the old ones don't flash |
-| After a power cut | state unknown until the next command or a turn of the remote | the S3 asks the lamp; the real state is published at boot |
-| Levels sent back | — | a state echoes the brightness or colour temperature that was sent (3400 stays 3400) |
+| The lamp's ACKs that carry data | counted as missing | accepted, and read |
+| State after a restart or power cut | shown off or unknown until the next command or a turn of the remote | read from the lamp: the first state published is the real one |
+| Levels after the remote's favourite button | unknown until the next command or a turn of the dial | read from the lamp once the remote has been quiet for 5 s |
+| Auto | not tracked | read from the lamp: a badge on the page and `auto/state`; `auto/set` starts or ends it |
+| Turning on with other zones | came on with the zones it remembered | the new zones are set while the lamp is still off: no flash |
+| Integration | Home Assistant API (ESPHome) | MQTT, any broker and client; retained states, `-1` when unknown |
+| Web page | none | control, guided test, status, log and settings, in French and English, behind Digest authentication |
+| Settings | in the YAML, then reflash | broker, port, user, password, topic prefix and page password from the web page, without reflashing |
+| Pairing | Home Assistant button | page button or the `pair` topic |
+| Levels sent back | — | a state echoes the level that was sent (3400 K stays 3400) |
 | Tests and CI | host tests, C3 build | also the C3 component tests, the MQTT C3 build, and the S3 build at the pinned ESP-IDF commit |
 
-The S3 changes, and the captures of the remote that led to them, are in
-[docs/protocol.md](docs/protocol.md) and the [CHANGELOG](CHANGELOG.md).
+<img src="docs/screenshots/control-en.png" alt="The Control tab of the bridge's web page, in demo mode, with the lamp in Auto" width="320"> <img src="docs/screenshots/settings-en.png" alt="The Settings tab: pairing, MQTT client, password and language" width="320">
 
 ## Hardware
 
@@ -123,7 +120,8 @@ full steps, versions and pitfalls are in [docs/installation.md](docs/installatio
 
 ## MQTT
 
-Topics sit under the prefix (`benq/halo` by default). Publish commands
+Topics sit under the prefix (`benq/halo` by default). The two zones share one
+brightness and one colour temperature, as on the lamp. Publish commands
 **without retain**.
 
 | Command | Payload | State | Payload |
@@ -171,6 +169,10 @@ change the default password. See [SECURITY.md](SECURITY.md).
   asks again after 30 s, then less and less often, at most every 10 minutes.
 - From the original project, not re-tested here: the remote's dial goes on
   from its own last value until the remote sleeps and wakes.
+- Auto and the favourite were measured with one remote and one favourite. The
+  remote seems to send the favourite's levels itself; that is not proven
+  ([protocol](docs/protocol.md#auto-and-favourite)). There is no command for
+  the favourite.
 - Not tested: a C3 with an external antenna, Linux and Windows, several lamps,
   running for days, and the Home Assistant configuration
   (`esphome/halo-bridge.yaml`) with the new S3.
@@ -187,7 +189,7 @@ change the default password. See [SECURITY.md](SECURITY.md).
 | `mqtt/components/halo_web` | The web page's server, its HTTP API and its password. |
 | `mqtt/web/index.html` | The web page, built into the C3 firmware. |
 | `mqtt/tests` | Tests of the C3 components (`check.sh`). |
-| `esphome/` | The original Home Assistant configuration for the C3, unchanged. |
+| `esphome/` | The original Home Assistant configuration for the C3. Only its copies of `lib/` files changed (`halo_lamp.h`, `halo_payload.c`, `halo_payload.h`, `halo_wire.c`), kept in step by `make sync`. CI builds it; not tested on a lamp. |
 | `test/`, `tools/` | Host tests (with the new lamp simulator cases) and tools. |
 
 ## Documentation

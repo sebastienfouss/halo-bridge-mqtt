@@ -49,8 +49,9 @@ status is shown as the C3 sends it (see the
   offline, no lamp is paired, or pairing is in progress. The colour temperature
   slider is greyed out while both zones are off.
 - **Auto** shows next to Brightness and Colour temperature when the lamp is
-  in Auto (started with the remote's Auto button). It shows only once the lamp
-  has said so, never on a guess. The lamp then sets both levels itself.
+  in Auto, started with the remote's Auto button or with MQTT `auto/set`; the
+  page has no Auto button. It shows only once the lamp has said so, never on a
+  guess. The lamp then sets both levels itself.
   Changing a zone, the brightness or the colour temperature here ends Auto,
   just as the remote's dial does. The other level stays as the page showed it.
 - A value the bridge doesn't know yet shows as **unknown**. The note under
