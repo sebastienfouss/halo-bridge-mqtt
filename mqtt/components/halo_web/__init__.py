@@ -18,7 +18,6 @@ from esphome.components.halo_mqtt import CONF_HALO_MQTT_ID, HaloMqtt
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_PASSWORD, CONF_RAW_DATA_ID, CONF_USERNAME
-import esphome.final_validate as fv
 from esphome.core import HexInt
 
 DEPENDENCIES = ["network", "halo_bridge", "halo_mqtt"]
@@ -65,7 +64,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_AUTH, default="digest"): cv.one_of("digest", "basic", lower=True),
             cv.Optional(CONF_PAGE, default="web/index.html"): cv.file_,
             # Added 2026-12-29: the page's password becomes this OTA's, so an image
-            # shared with everyone has no update password of its own.
+            # shared with everyone has no update password of its own. The OTA needs
+            # a password key, even "", for ESPHome to build its password check.
             cv.Optional(CONF_OTA_ID): cv.use_id(ESPHomeOTAComponent),
             cv.GenerateID(CONF_RAW_DATA_ID): cv.declare_id(cg.uint8),
         }
@@ -73,24 +73,6 @@ CONFIG_SCHEMA = cv.All(
     cv.only_on_esp32,
     _consume_sockets,
 )
-
-
-def _final_validate(config):
-    """The OTA must have password: "" (empty): ESPHome then builds the code that checks a
-    password, and nothing in the YAML pretends to be the one in use."""
-    if CONF_OTA_ID not in config:
-        return config
-    for ota in fv.full_config.get().get("ota", []):
-        if ota.get(CONF_ID) is not None and ota[CONF_ID].id == config[CONF_OTA_ID].id:
-            if ota.get(CONF_PASSWORD) != "":
-                raise cv.Invalid(
-                    'give this OTA password: "" (empty): the page\'s password replaces it',
-                    path=[CONF_OTA_ID],
-                )
-    return config
-
-
-FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 async def to_code(config):

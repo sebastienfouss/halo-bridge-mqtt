@@ -4,6 +4,10 @@
 # access point to get the Wi-Fi network; the page sets the rest (docs/installation.md).
 substitutions:
   root: benq/halo
+  # Only for esphome upload: the C3 checks the page's password, so give that one,
+  # e.g. esphome -s ota_password "$PW" upload halo-mqtt.yaml (docs/installation.md).
+  # Empty in the image, so the image holds no password.
+  ota_password: ""
 
 esphome:
   name: halo-bridge
@@ -26,9 +30,9 @@ logger:
 ota:
   - platform: esphome
     id: ota_esphome
-    # Empty here: the page's password replaces it (halo_web, ota_id). While the page
+    # The page's password replaces it at start (halo_web, ota_id). While the page
     # still has admin, updates over the network are refused.
-    password: ""
+    password: ${ota_password}
 wifi:
   # No network here: the access point's page saves it, then the web page can change it.
   # The access point opens with no network saved, or 90 s after a start that can't reach
