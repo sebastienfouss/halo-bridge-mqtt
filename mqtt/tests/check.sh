@@ -38,3 +38,14 @@ while IFS= read -r m; do
   grep -qF "\"$m\"" components/halo_web/halo_web.cpp || { echo "web/index.html: DU_PONT has \"$m\", which the bridge never sends"; exit 1; }
 done < "$tmp/du_pont"
 echo "OK log ($(wc -l < "$tmp/du_pont" | tr -d ' ') refusals left to the bridge)"
+# Added 2026-12-29: while the default password is in use, the page shows only the password and the
+# language blocks of Settings. Every other block there must be hidden by imposerMdp(): their API
+# calls answer 403 until then, so a block left out would stay on "Chargement…".
+awk '/<section data-vue="reglages"/{f=1} f&&/<\/section>/{exit} f' web/index.html \
+  | grep -o 'class="bloc" id="[A-Za-z]*"' | sed 's/.*id="//; s/"$//' > "$tmp/blocs"
+test -s "$tmp/blocs"
+while IFS= read -r b; do
+  case "$b" in mdpBloc|lBloc) continue ;; esac
+  grep -qF "\$('$b').hidden=f;" web/index.html || { echo "web/index.html: $b stays shown while the default password is in use"; exit 1; }
+done < "$tmp/blocs"
+echo "OK default password ($(wc -l < "$tmp/blocs" | tr -d ' ') blocks in Settings)"
