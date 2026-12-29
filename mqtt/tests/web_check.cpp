@@ -62,12 +62,12 @@ int main() {
   assert(state_json(s) ==
          "{\"front\":-1,\"back\":-1,\"brightness\":-1,\"temperature\":-1,\"auto\":false,\"radio\":false,"
          "\"status\":\"waiting for the radio\",\"mqtt\":false,\"rssi\":null,\"address\":\"\","
-         "\"pairing\":false,\"uptime\":0,\"user\":\"admin\",\"default_password\":true}");
+         "\"pairing\":false,\"uptime\":0,\"user\":\"admin\",\"default_password\":true,\"journal\":0}");
   s = {1, 0, 72, 4025, true, true, "lamp didn't \"answer\"\n", true, true, -71, 0x1A2B3C4Du, true, 4210, "admin", false};
   assert(state_json(s) ==
          "{\"front\":1,\"back\":0,\"brightness\":72,\"temperature\":4025,\"auto\":true,\"radio\":true,"
          "\"status\":\"lamp didn't \\\"answer\\\"\\u000a\",\"mqtt\":true,\"rssi\":-71,\"address\":\"1A2B3C4D\","
-         "\"pairing\":true,\"uptime\":4210,\"user\":\"admin\",\"default_password\":false}");
+         "\"pairing\":true,\"uptime\":4210,\"user\":\"admin\",\"default_password\":false,\"journal\":0}");
   s.address = 0xAu;
   assert(state_json(s).find("\"address\":\"0000000A\"") != std::string::npos);
 
@@ -150,6 +150,65 @@ int main() {
     assert(wifi_json(w) == "{\"name\":\"halo-bridge-a1b2c3\",\"connected\":true,\"ssid\":\"Le \\\"wifi\\\"\","
                            "\"ip\":\"192.0.2.51\"}");
     assert(wifi_json(WifiInfo{"h", false, "", ""}) == "{\"name\":\"h\",\"connected\":false,\"ssid\":\"\",\"ip\":\"\"}");
+  }
+
+  // Added 2026-12-29: the log.
+  {
+    Journal j;
+    assert(j.version() == 0);
+    assert(j.body() == "\"version\":0,\"entries\":[]");
+    j.add(0, entry_start("power"));
+    j.add(2, entry_status("ready"));
+    assert(j.version() == 2);
+    assert(journal_json(5, j.body()) ==
+           "{\"now\":5,\"version\":2,\"entries\":[{\"t\":0,\"k\":\"start\",\"reason\":\"power\"},"
+           "{\"t\":2,\"k\":\"status\",\"status\":\"ready\"}]}");
+    // One dial turn: the notches within MERGE_S of the last one replace it.
+    j.add(10, entry_level(FIELD_BRIGHTNESS, 50), "remote:brightness");
+    j.add(12, entry_level(FIELD_BRIGHTNESS, 44), "remote:brightness");
+    j.add(15, entry_level(FIELD_BRIGHTNESS, 38), "remote:brightness");
+    assert(j.version() == 5);
+    std::string b = j.body();
+    assert(b.find("\"brightness\":50") == std::string::npos && b.find("\"brightness\":44") == std::string::npos);
+    assert(b.find("{\"t\":15,\"k\":\"level\",\"brightness\":38}") != std::string::npos);
+    j.add(19, entry_level(FIELD_BRIGHTNESS, 30), "remote:brightness");  // 4 s later: a new entry
+    j.add(20, entry_level(FIELD_TEMPERATURE, 3700), "remote:temperature");  // another key: a new entry
+    j.add(21, entry_auto(true), "");
+    j.add(22, entry_auto(true));
+    b = j.body();
+    size_t n = 0;
+    for (size_t i = b.find("{\"t\""); i != std::string::npos; i = b.find("{\"t\"", i + 1))
+      n++;
+    assert(n == 7);  // start, status, one dial turn, 30 %, 3700 K, Auto twice (no key: no merge)
+    // Full: the oldest go, the newest stay, oldest first.
+    Journal full;
+    for (uint32_t t = 0; t < Journal::SIZE + 3; t++)
+      full.add(t, entry_password());
+    b = full.body();
+    assert(b.find("{\"t\":2,") == std::string::npos);
+    assert(b.find("\"entries\":[{\"t\":3,") != std::string::npos);
+    assert(b.find("{\"t\":52,\"k\":\"password\"}]") != std::string::npos);
+
+    Command c;
+    c.has[FIELD_FRONT] = true;
+    c.value[FIELD_FRONT] = 1;
+    c.has[FIELD_BRIGHTNESS] = true;
+    c.value[FIELD_BRIGHTNESS] = 40;
+    assert(entry_command("web", c, nullptr) ==
+           "\"k\":\"cmd\",\"src\":\"web\",\"front\":1,\"brightness\":40,\"ok\":true");
+    Command a;
+    a.has[FIELD_AUTO] = true;
+    a.value[FIELD_AUTO] = 0;
+    assert(entry_command("mqtt", a, "Commande refusée par le pont") ==
+           "\"k\":\"cmd\",\"src\":\"mqtt\",\"auto\":0,\"ok\":false,\"error\":\"Commande refusée par le pont\"");
+    assert(entry_pair("mqtt", nullptr) == "\"k\":\"pair\",\"src\":\"mqtt\",\"ok\":true");
+    assert(entry_zones(true, false, true) == "\"k\":\"zones\",\"front\":1,\"back\":0,\"remote\":true");
+    assert(entry_level(FIELD_TEMPERATURE, 2700) == "\"k\":\"level\",\"temperature\":2700");
+    assert(entry_auto(false) == "\"k\":\"auto\",\"on\":false");
+    assert(entry_link("wifi", true) == "\"k\":\"wifi\",\"up\":true");
+    assert(entry_link("mqtt", false) == "\"k\":\"mqtt\",\"up\":false");
+    // A status the page can't foresee is escaped.
+    assert(entry_status("paired: \"x\"") == "\"k\":\"status\",\"status\":\"paired: \\\"x\\\"\"");
   }
 
   assert(result_json(nullptr) == "{\"ok\":true}");

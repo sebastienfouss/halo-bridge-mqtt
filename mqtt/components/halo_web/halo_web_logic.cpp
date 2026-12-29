@@ -170,6 +170,135 @@ std::string wifi_json(const WifiInfo &w) {
   return out;
 }
 
+// Added 2026-12-29.
+void Journal::add(uint32_t t, const std::string &fields, const std::string &merge) {
+  if (this->count_ > 0 && !merge.empty()) {
+    Entry &last = this->entries_[(this->count_ - 1) % SIZE];
+    if (last.merge == merge && t - last.t <= MERGE_S) {
+      last.t = t;
+      last.fields = fields;
+      this->version_++;
+      return;
+    }
+  }
+  Entry &e = this->entries_[this->count_ % SIZE];
+  e.t = t;
+  e.fields = fields;
+  e.merge = merge;
+  this->count_++;
+  this->version_++;
+}
+
+std::string Journal::body() const {
+  char buf[48];
+  snprintf(buf, sizeof buf, "\"version\":%" PRIu32 ",\"entries\":[", this->version_);
+  std::string out = buf;
+  const uint32_t first = this->count_ > SIZE ? this->count_ - SIZE : 0;
+  for (uint32_t i = first; i < this->count_; i++) {
+    const Entry &e = this->entries_[i % SIZE];
+    snprintf(buf, sizeof buf, "%s{\"t\":%" PRIu32 ",", i == first ? "" : ",", e.t);
+    out += buf;
+    out += e.fields;
+    out += '}';
+  }
+  out += ']';
+  return out;
+}
+
+std::string journal_json(uint32_t now, const std::string &body) {
+  char buf[24];
+  snprintf(buf, sizeof buf, "{\"now\":%" PRIu32 ",", now);
+  return buf + body + "}";
+}
+
+namespace {
+std::string kind(const char *k) {
+  std::string out = "\"k\":\"";
+  out += k;
+  out += '"';
+  return out;
+}
+void append_int(std::string &out, const char *key, int v) {
+  char buf[40];
+  snprintf(buf, sizeof buf, ",\"%s\":%d", key, v);
+  out += buf;
+}
+void append_bool(std::string &out, const char *key, bool v) {
+  out += ",\"";
+  out += key;
+  out += v ? "\":true" : "\":false";
+}
+}  // namespace
+
+std::string entry_start(const char *reason) {
+  std::string out = kind("start");
+  out += ',';
+  append_string(out, "reason", reason);
+  return out;
+}
+
+static void append_outcome(std::string &out, const char *error) {
+  append_bool(out, "ok", error == nullptr);
+  if (error != nullptr) {
+    out += ',';
+    append_string(out, "error", error);
+  }
+}
+
+std::string entry_command(const char *source, const Command &cmd, const char *error) {
+  std::string out = kind("cmd");
+  out += ',';
+  append_string(out, "src", source);
+  for (uint8_t f = 0; f < FIELD_COUNT; f++)
+    if (cmd.has[f])
+      append_int(out, FIELD_NAMES[f], cmd.value[f]);
+  append_outcome(out, error);
+  return out;
+}
+
+std::string entry_pair(const char *source, const char *error) {
+  std::string out = kind("pair");
+  out += ',';
+  append_string(out, "src", source);
+  append_outcome(out, error);
+  return out;
+}
+
+std::string entry_zones(bool front, bool back, bool remote) {
+  std::string out = kind("zones");
+  append_int(out, "front", front);
+  append_int(out, "back", back);
+  append_bool(out, "remote", remote);
+  return out;
+}
+
+std::string entry_level(uint8_t field, int value) {
+  std::string out = kind("level");
+  append_int(out, field < FIELD_COUNT ? FIELD_NAMES[field] : "value", value);
+  return out;
+}
+
+std::string entry_auto(bool on) {
+  std::string out = kind("auto");
+  append_bool(out, "on", on);
+  return out;
+}
+
+std::string entry_status(const std::string &status) {
+  std::string out = kind("status");
+  out += ',';
+  append_string(out, "status", status);
+  return out;
+}
+
+std::string entry_link(const char *link, bool up) {
+  std::string out = kind(link);
+  append_bool(out, "up", up);
+  return out;
+}
+
+std::string entry_password() { return kind("password"); }
+
 std::string state_json(const State &s) {
   char buf[160];
   std::string out;
@@ -197,7 +326,8 @@ std::string state_json(const State &s) {
   append_string(out, "user", s.user);
   out += ",\"default_password\":";
   out += s.default_password ? "true" : "false";
-  out += '}';
+  snprintf(buf, sizeof buf, ",\"journal\":%" PRIu32 "}", s.journal);
+  out += buf;
   return out;
 }
 

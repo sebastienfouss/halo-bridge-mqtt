@@ -82,8 +82,11 @@ void HaloMqtt::setup() {
                       [this, i](const std::string &, const std::string &payload) { this->on_set_(i, payload); });
   }
   client->subscribe(this->topic_("pair"), [this](const std::string &, const std::string &payload) {
-    if (payload == "1")
-      this->bridge_->start_pairing();
+    if (payload != "1")
+      return;
+    this->bridge_->start_pairing();
+    if (this->on_command_)
+      this->on_command_(-1, 1, this->bridge_->pairing());
   });
 }
 
@@ -103,8 +106,11 @@ void HaloMqtt::on_set_(size_t i, const std::string &payload) {
   int value;
   if (!parse_value(payload, t.lo, t.hi, &value))
     return;
-  if (!this->bridge_->apply_level(t.field, value))
+  const bool ok = this->bridge_->apply_level(t.field, value);
+  if (!ok)
     ESP_LOGW("halo", "Commande %s ignoree", t.suffix);
+  if (this->on_command_)
+    this->on_command_(t.field, value, ok);
   this->refresh_all_ = true;
 }
 

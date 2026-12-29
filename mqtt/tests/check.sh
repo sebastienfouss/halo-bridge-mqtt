@@ -29,3 +29,12 @@ while IFS= read -r m; do
   grep -qF "$m:\"" web/index.html || { echo "web/index.html: no English for $m"; exit 1; }
 done < "$tmp/messages"
 echo "OK page ($(wc -l < "$tmp/messages" | tr -d ' ') messages)"
+# Added 2026-12-29: the refusals the page leaves to the bridge's log (DU_PONT) are ones the
+# bridge sends, word for word: else the page would note none of them.
+awk '/^const DU_PONT=new Set\(\[/{f=1} f{print} f&&/\]\);/{exit}' web/index.html \
+  | sed 's/^const DU_PONT=new Set(\[//' | grep -o "'[^']*'\|\"[^\"]*\"" | sed 's/^.//; s/.$//' > "$tmp/du_pont"
+test "$(wc -l < "$tmp/du_pont" | tr -d ' ')" -eq 8
+while IFS= read -r m; do
+  grep -qF "\"$m\"" components/halo_web/halo_web.cpp || { echo "web/index.html: DU_PONT has \"$m\", which the bridge never sends"; exit 1; }
+done < "$tmp/du_pont"
+echo "OK log ($(wc -l < "$tmp/du_pont" | tr -d ' ') refusals left to the bridge)"

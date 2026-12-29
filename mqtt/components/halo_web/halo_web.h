@@ -23,9 +23,29 @@ namespace halo_web {
 /* HTTP requests run on the httpd task. They never touch HaloBridge, the MQTT client or
  * the preferences: a command is handed to loop(), which carries it out, and the request
  * waits for the answer. The state they read is a copy that loop() refreshes. */
+/* Added 2026-12-29: the page of the bridge's own network, in place of ESPHome's. Every
+ * GET while that network is open, except the two ESPHome still answers: the network
+ * list (/config.json) and the save (/wifisave). Added without auth, ahead of the portal. */
+class SetupPage : public AsyncWebHandler {
+ public:
+  void set_page(const uint8_t *page, size_t size) {
+    this->page_ = page;
+    this->size_ = size;
+  }
+  bool canHandle(AsyncWebServerRequest *request) const override;
+  void handleRequest(AsyncWebServerRequest *request) override;
+
+ protected:
+  const uint8_t *page_{nullptr};
+  size_t size_{0};
+};
+
 class HaloWeb : public Component, public AsyncWebHandler {
  public:
   explicit HaloWeb(web_server_base::WebServerBase *base) : base_(base) {}
+  // Added 2026-12-29: the page of the bridge's own network.
+  void set_setup_page(const uint8_t *page, size_t size) { this->setup_page_.set_page(page, size); }
+  SetupPage *setup_page() { return &this->setup_page_; }
   void set_bridge(halo_bridge::HaloBridge *bridge) { this->bridge_ = bridge; }
   void set_page(const uint8_t *gzipped, size_t size) {
     this->page_ = gzipped;
@@ -75,6 +95,12 @@ class HaloWeb : public Component, public AsyncWebHandler {
   void close_access_point_();
   State read_state_();
   WifiInfo read_wifi_();
+  // The log (added 2026-12-29), main loop.
+  void note_(const std::string &fields, const std::string &merge = {});
+  void on_lamp_report_(uint8_t event, const halo_known_t &before, const halo_known_t &after);
+  void on_mqtt_command_(int field, int value, bool ok);
+  void watch_();
+  void publish_journal_();
 
   web_server_base::WebServerBase *base_;
   halo_bridge::HaloBridge *bridge_{nullptr};
@@ -90,6 +116,11 @@ class HaloWeb : public Component, public AsyncWebHandler {
   ::esphome::ESPHomeOTAComponent *ota_{nullptr};
 #endif
   bool access_point_closed_{false};  // connected once since the restart: no access point until the next one
+  Journal journal_;
+  int logged_front_{-1}, logged_back_{-1};  // the zones the log last gave
+  int logged_auto_{0};
+  std::string logged_status_;
+  bool logged_wifi_{false}, logged_mqtt_{false};
 
   /* What the auth check compares against. Written by loop() only while the one httpd
    * task is parked in run_(), so it is never read half-written. */
@@ -110,6 +141,8 @@ class HaloWeb : public Component, public AsyncWebHandler {
   bool mqtt_custom_{false};
   bool mqtt_firmware_{false};   // the firmware has a broker
   WifiInfo wifi_;
+  std::string journal_body_;  // Journal::body() for the httpd task
+  SetupPage setup_page_;
 };
 
 }  // namespace halo_web

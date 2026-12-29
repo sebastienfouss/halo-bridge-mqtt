@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. 2026-12-28: auto.
- * 2026-12-29: the Wi-Fi network. */
+ * 2026-12-29: the Wi-Fi network, and the journal. */
 #pragma once
 
 #include <cstddef>
@@ -61,6 +61,47 @@ struct WifiInfo {
 /* GET /api/wifi, without the password. */
 std::string wifi_json(const WifiInfo &w);
 
+/* Added 2026-12-29: what the bridge did and saw, for the page's Log. In RAM: a restart
+ * empties it, and the first entry then says why the C3 started. Each entry is the fields
+ * of a JSON object, without braces; t counts seconds from the start. Main loop only. */
+class Journal {
+ public:
+  static constexpr size_t SIZE = 50;
+  static constexpr uint32_t MERGE_S = 3;  // one dial turn, many notches: one entry
+  /* merge: replace the last entry instead, if it has the same key and is at most
+   * MERGE_S old. Empty: always a new entry. */
+  void add(uint32_t t, const std::string &fields, const std::string &merge = {});
+  uint32_t version() const { return this->version_; }  // moves on every change
+  /* "version":<n>,"entries":[oldest first] */
+  std::string body() const;
+
+ protected:
+  struct Entry {
+    uint32_t t{0};
+    std::string fields;
+    std::string merge;
+  };
+  Entry entries_[SIZE];
+  uint32_t count_{0};  // entries ever added
+  uint32_t version_{0};
+};
+
+/* {"now":<seconds since the start>,<body>} */
+std::string journal_json(uint32_t now, const std::string &body);
+
+/* The entries. reason: power, restart, crash, watchdog, brownout, reset or other.
+ * source: web or mqtt. remote: the remote did it. */
+std::string entry_start(const char *reason);
+// error: nullptr when it went through, else why not (one of the bridge's messages).
+std::string entry_command(const char *source, const Command &cmd, const char *error);
+std::string entry_pair(const char *source, const char *error);
+std::string entry_zones(bool front, bool back, bool remote);
+std::string entry_level(uint8_t field, int value);  // the remote's: FIELD_BRIGHTNESS or FIELD_TEMPERATURE
+std::string entry_auto(bool on);
+std::string entry_status(const std::string &status);
+std::string entry_link(const char *link, bool up);  // link: wifi or mqtt
+std::string entry_password();
+
 struct State {
   int front{-1}, back{-1}, brightness{-1}, temperature{-1};  // HaloBridge::observed()
   bool auto_mode{false};  // HaloBridge::lamp_auto(): only when the lamp said so
@@ -74,6 +115,7 @@ struct State {
   uint32_t uptime{0};   // seconds
   std::string user;
   bool default_password{false};  // the page must make the user change it
+  uint32_t journal{0};            // Journal::version(): the page reloads the log when it moves (added 2026-12-29)
 };
 
 /* GET /api/state */

@@ -4,6 +4,7 @@
  * with the same topics, payloads, QoS and retain flags. */
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "esphome/core/component.h"
@@ -18,6 +19,10 @@ namespace halo_mqtt {
 class HaloMqtt : public Component {
  public:
   void set_bridge(halo_bridge::HaloBridge *bridge) { this->bridge_ = bridge; }
+  /* Added 2026-12-29 for the page's log: each command taken from MQTT, field -1 for
+   * pairing. Main loop. */
+  using CommandCallback = std::function<void(int field, int value, bool ok)>;
+  void set_on_command(CommandCallback callback) { this->on_command_ = std::move(callback); }
   void set_firmware(const char *broker, uint16_t port, const char *username, const char *password,
                     const char *prefix) {
     this->firmware_ = {broker, port, username, password, prefix};
@@ -42,6 +47,7 @@ class HaloMqtt : public Component {
   void on_set_(size_t i, const std::string &payload);
 
   halo_bridge::HaloBridge *bridge_{nullptr};
+  CommandCallback on_command_;
   MqttValues firmware_, values_;
   bool custom_{false};
   ESPPreferenceObject pref_;

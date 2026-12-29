@@ -242,6 +242,7 @@ void HaloBridge::queue_config_() {
 
 void HaloBridge::on_state_(const halo_wire_state_t &s) {
   // Modified 2026-12-27: expose only the S3's report to MQTT.
+  const halo_known_t before = this->reported_;
   this->reported_ = s.known;
   this->synced_ = true;
   // The next SET carries both levels even when HA only turns a zone off, so
@@ -270,6 +271,8 @@ void HaloBridge::on_state_(const halo_wire_state_t &s) {
       break;
   }
   this->publish_lights_(s.known);
+  if (this->on_report_)
+    this->on_report_(s.event, before, s.known);
 }
 
 void HaloBridge::publish_lights_(const halo_known_t &k) {

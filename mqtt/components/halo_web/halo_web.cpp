@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include <esp_http_server.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -83,6 +84,44 @@ const std::string *param(AsyncWebServerRequest *request, const char *name, std::
   return store;
 }
 
+uint32_t uptime_s() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
+
+// Added 2026-12-29: why the C3 started, for the log's first entry.
+const char *reset_reason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:
+      return "power";
+    case ESP_RST_SW:
+      return "restart";  // a restart from the page or an update
+    case ESP_RST_PANIC:
+      return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+      return "watchdog";
+    case ESP_RST_BROWNOUT:
+      return "brownout";
+    case ESP_RST_EXT:
+      return "reset";
+    default:
+      return "other";
+  }
+}
+
+// One command, one entry, but one dragged slider on its own makes one entry too.
+std::string merge_key(const char *source, const Command &cmd) {
+  uint8_t n = 0, field = 0;
+  for (uint8_t f = 0; f < FIELD_COUNT; f++) {
+    if (cmd.has[f]) {
+      n++;
+      field = f;
+    }
+  }
+  if (n != 1 || (field != FIELD_BRIGHTNESS && field != FIELD_TEMPERATURE))
+    return {};
+  return std::string(source) + ':' + FIELD_NAMES[field];
+}
+
 }  // namespace
 
 void HaloWeb::setup() {
@@ -91,6 +130,12 @@ void HaloWeb::setup() {
   this->mqtt_ = this->mqtt_settings_->values();
   this->mqtt_custom_ = this->mqtt_settings_->custom();
   this->mqtt_firmware_ = this->mqtt_settings_->firmware_broker();
+  this->note_(entry_start(reset_reason()));
+  this->bridge_->set_on_report([this](uint8_t event, const halo_known_t &before, const halo_known_t &after) {
+    this->on_lamp_report_(event, before, after);
+  });
+  this->mqtt_settings_->set_on_command([this](int field, int value, bool ok) { this->on_mqtt_command_(field, value, ok); });
+  this->publish_journal_();
   this->state_ = this->read_state_();
   this->wifi_ = this->read_wifi_();
   this->base_->set_auth_username(this->user_);
@@ -146,6 +191,27 @@ void HaloWeb::update_ota_password_() {
 #endif
 }
 
+bool SetupPage::canHandle(AsyncWebServerRequest *request) const {
+#ifdef USE_CAPTIVE_PORTAL
+  auto *portal = captive_portal::global_captive_portal;
+  if (this->page_ == nullptr || portal == nullptr || !portal->is_active() || request->method() != HTTP_GET)
+    return false;
+  char buf[AsyncWebServerRequest::URL_BUF_SIZE];
+  StringRef url = request->url_to(buf);
+  return !(url == "/config.json") && !(url == "/wifisave");
+#else
+  return false;
+#endif
+}
+
+// Any other URL too: the phones' captive portal checks then open this page.
+void SetupPage::handleRequest(AsyncWebServerRequest *request) {
+  auto *response = request->beginResponse(200, "text/html", this->page_, this->size_);
+  response->addHeader("Content-Encoding", "gzip");
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
+}
+
 bool HaloWeb::canHandle(AsyncWebServerRequest *request) const {
 #ifdef USE_CAPTIVE_PORTAL
   // When the access point opens after a failed start, its page comes after us in the
@@ -191,6 +257,8 @@ void HaloWeb::loop() {
       answered = true;
     }
   }
+  this->watch_();
+  this->publish_journal_();  // before the state that gives its version
   uint32_t now = millis();
   if (answered || now - this->last_state_ >= STATE_EVERY_MS) {
     this->last_state_ = now;
@@ -205,12 +273,20 @@ void HaloWeb::loop() {
 // Called with lock_ held, on the main loop.
 const char *HaloWeb::carry_out_() {
   switch (this->kind_) {
-    case KIND_SET:
-      return this->apply_(this->cmd_);
-    case KIND_PAIR:
-      return this->pair_();
+    case KIND_SET: {
+      const char *error = this->apply_(this->cmd_);
+      this->note_(entry_command("web", this->cmd_, error), merge_key("web", this->cmd_));
+      return error;
+    }
+    case KIND_PAIR: {
+      const char *error = this->pair_();
+      this->note_(entry_pair("web", error));
+      return error;
+    }
     case KIND_PASSWORD: {
       const char *error = this->save_password_(this->new_password_);
+      if (error == nullptr)
+        this->note_(entry_password());
       std::fill(this->new_password_.begin(), this->new_password_.end(), '\0');
       this->new_password_.clear();
       return error;
@@ -309,6 +385,87 @@ WifiInfo HaloWeb::read_wifi_() {
   return w;
 }
 
+/* Added 2026-12-29: the log. note_() only touches journal_, which only the main loop
+ * uses; publish_journal_() hands a copy to the httpd task. */
+void HaloWeb::note_(const std::string &fields, const std::string &merge) {
+  this->journal_.add(uptime_s(), fields, merge);
+}
+
+void HaloWeb::publish_journal_() {
+  const uint32_t version = this->journal_.version();
+  {
+    LockGuard guard{this->lock_};
+    if (version == this->state_.journal && !this->journal_body_.empty())
+      return;
+  }
+  std::string body = this->journal_.body();
+  LockGuard guard{this->lock_};
+  this->journal_body_ = std::move(body);
+  this->state_.journal = version;
+}
+
+void HaloWeb::on_lamp_report_(uint8_t event, const halo_known_t &before, const halo_known_t &after) {
+  auto *b = this->bridge_;
+  const bool remote = event == HALO_WIRE_EVENT_REMOTE || event == HALO_WIRE_EVENT_CANCELLED;
+  const int front = b->observed(FIELD_FRONT), back = b->observed(FIELD_BACK);
+  if (front >= 0 && back >= 0 && (front != this->logged_front_ || back != this->logged_back_)) {
+    this->note_(entry_zones(front, back, remote));
+    this->logged_front_ = front;
+    this->logged_back_ = back;
+  }
+  if (!remote)
+    return;  // the bridge's own reads: Auto moves the levels all the time
+  const int brightness = b->observed(FIELD_BRIGHTNESS);
+  if (after.brightness_known && brightness > 0 &&
+      (!before.brightness_known || before.lamp.brightness != after.lamp.brightness))
+    this->note_(entry_level(FIELD_BRIGHTNESS, brightness), "remote:brightness");
+  const int temperature = b->observed(FIELD_TEMPERATURE);
+  if (after.temperature_known && temperature > 0 &&
+      (!before.temperature_known || before.lamp.temperature != after.lamp.temperature))
+    this->note_(entry_level(FIELD_TEMPERATURE, temperature), "remote:temperature");
+}
+
+void HaloWeb::on_mqtt_command_(int field, int value, bool ok) {
+  if (field < 0) {
+    this->note_(entry_pair("mqtt", ok ? nullptr : "Radio hors ligne : appairage impossible"));
+    return;
+  }
+  if (field >= FIELD_COUNT)
+    return;
+  Command cmd;
+  cmd.has[field] = true;
+  cmd.value[field] = value;
+  this->note_(entry_command("mqtt", cmd, ok ? nullptr : "Commande refusée par le pont"), merge_key("mqtt", cmd));
+}
+
+// What has no report of its own: Auto, the status, the links.
+void HaloWeb::watch_() {
+  auto *b = this->bridge_;
+  const int auto_mode = b->observed(FIELD_AUTO);
+  if (auto_mode >= 0 && auto_mode != this->logged_auto_) {
+    this->note_(entry_auto(auto_mode == 1));
+    this->logged_auto_ = auto_mode;
+  }
+  if (b->status_text() != this->logged_status_) {
+    this->logged_status_ = b->status_text();
+    this->note_(entry_status(this->logged_status_));
+  }
+#ifdef USE_WIFI
+  const bool wifi = wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected();
+  if (wifi != this->logged_wifi_) {
+    this->logged_wifi_ = wifi;
+    this->note_(entry_link("wifi", wifi));
+  }
+#endif
+#ifdef USE_MQTT
+  const bool mqtt = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
+  if (mqtt != this->logged_mqtt_) {
+    this->logged_mqtt_ = mqtt;
+    this->note_(entry_link("mqtt", mqtt));
+  }
+#endif
+}
+
 State HaloWeb::read_state_() {
   State s;
   auto *b = this->bridge_;
@@ -331,7 +488,8 @@ State HaloWeb::read_state_() {
     s.rssi = rssi;
   }
 #endif
-  s.uptime = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+  s.uptime = uptime_s();
+  s.journal = this->journal_.version();
   s.user = this->user_;
   s.default_password = this->using_default_;
   return s;
@@ -361,6 +519,16 @@ void HaloWeb::handleRequest(AsyncWebServerRequest *request) {
       s = this->state_;
     }
     return send_json(request, nullptr, state_json(s));
+  }
+  if (url == "/api/journal") {  // added 2026-12-29
+    if (!get)
+      return send_result(request, "405 Method Not Allowed", "Utilise GET");
+    std::string body;
+    {
+      LockGuard guard{this->lock_};
+      body = this->journal_body_;
+    }
+    return send_json(request, nullptr, journal_json(uptime_s(), body));
   }
   const bool readable = url == "/api/mqtt" || url == "/api/wifi";
   const bool known = readable || url == "/api/set" || url == "/api/pair" || url == "/api/password";

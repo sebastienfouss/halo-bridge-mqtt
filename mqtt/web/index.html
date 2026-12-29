@@ -273,7 +273,7 @@ fr:{
  journal:'Journal',jVide:"Les commandes et les changements d'état s'affichent ici.",
  langue:'Langue',langueTexte:'Le choix est gardé dans ce navigateur.',
  ongPiloter:'Piloter',ongTester:'Tester',ongPont:'Pont',ongJournal:'Journal',ongReglages:'Réglages',
- injoignable:'Pont injoignable',refuse:'Le pont a refusé la commande',envoye:n=>'Envoyé : '+n,echec:(n,m)=>`Échec : ${n}, ${m}`,
+ injoignable:'Pont injoignable',refuse:'Le pont a refusé la commande',echec:(n,m)=>`Échec : ${n}, ${m}`,
  sPret:'Prêt',sMuette:"La lampe n'a pas répondu",sHors:'Radio hors ligne',sAttente:'En attente de la radio',
  sVersions:'Versions S3 et C3 différentes',sAppairage:'Appairage en cours',sSansTelecommande:'Aucune télécommande entendue',
  sAAppairer:'Lampe à appairer',sAppaire:'Appairé',
@@ -282,7 +282,7 @@ fr:{
  briOff:'éteinte',inconnue:'inconnue',aucune:'aucune',enLigne:'en ligne',horsLigne:'hors ligne',connecte:'connecté',deconnecte:'déconnecté',
  bon:'bon',moyen:'moyen',faible:'faible',
  pretOk:'Le pont voit « avant seul » : tu peux commencer.',pretVoit:s=>`Le pont voit : ${s}.`,etatInconnu:'état inconnu',
- jZones:s=>'Zones : '+s,zonesInconnues:'inconnues',jPont:s=>'Pont : '+s,
+ jZones:s=>'Zones : '+s,jPont:s=>'Pont : '+s,
  nZone:(z,v)=>`${z==='front'?'avant':'arrière'} ${v?'allumé':'éteint'}`,nOff:'tout éteindre',nAuto:'Auto',nAutoOff:"sortie d'Auto",nBri:v=>`luminosité ${v} %`,nTemp:v=>`teinte ${v} K`,
  mdpChoisir:'Choisis un mot de passe',
  mdpPremier:u=>`Première connexion : le pont utilise encore ${u} / admin, connu de tous. Choisis ton mot de passe pour débloquer la page.`,
@@ -299,9 +299,13 @@ fr:{
  pAucune:'Aucune télécommande entendue. Rapproche-la du pont et recommence.',
  pGarde:a=>`L'adresse ${a} est gardée tant qu'une autre n'est pas trouvée.`,
  pIntro:'Associe la télécommande de ta lampe au pont. Tu auras 30 secondes pour tourner la molette.',
- reappairer:'Réappairer',appairer:'Appairer',jAppairage:'Appairage lancé',jAppairageKo:m=>'Appairage refusé : '+m,
+ reappairer:'Réappairer',appairer:'Appairer',jAppairageKo:m=>'Appairage refusé : '+m,
  mdpCourt:'8 caractères au moins.',mdpDiff:'Les deux mots de passe diffèrent.',mdpAdmin:'Choisis un autre mot de passe que admin.',
  jMdp:'Mot de passe de la page changé',
+ jDemarrage:r=>'Pont démarré : '+({power:'mise sous tension',restart:'redémarrage par logiciel (mise à jour ou réglages)',crash:'après un plantage',watchdog:'après un blocage',brownout:'après une baisse de tension',reset:'bouton reset'}[r]||'cause inconnue'),
+ jCmd:(s,n)=>`${s} : ${n}`,jRefusee:m=>'refusée : '+m,jAppairageDe:s=>`Appairage lancé (${s})`,
+ jTelecommande:s=>'Télécommande : '+s,telecommande:'télécommande',jAutoOn:'Auto activé',jAutoOff:'Auto arrêté',
+ jWifi:u=>u?'Wi-Fi connecté':'Wi-Fi perdu',jMqtt:u=>u?'MQTT connecté':'MQTT déconnecté',
  mdpOk:u=>`Mot de passe enregistré. Ton navigateur va te redemander l'identification : ${u} et ce nouveau mot de passe.`,
  mIllisible:'Réglages illisibles',inchange:'inchangé',aucun:'aucun',
  mPerso:'Réglages enregistrés depuis cette page.',mFirmware:'Réglages du firmware (halo-mqtt.yaml).',
@@ -342,7 +346,7 @@ en:{
  journal:'Log',jVide:'Commands and state changes show up here.',
  langue:'Language',langueTexte:'The choice is kept in this browser.',
  ongPiloter:'Control',ongTester:'Test',ongPont:'Bridge',ongJournal:'Log',ongReglages:'Settings',
- injoignable:'Bridge unreachable',refuse:'The bridge refused the command',envoye:n=>'Sent: '+n,echec:(n,m)=>`Failed: ${n}, ${m}`,
+ injoignable:'Bridge unreachable',refuse:'The bridge refused the command',echec:(n,m)=>`Failed: ${n}, ${m}`,
  sPret:'Ready',sMuette:"The lamp didn't answer",sHors:'Radio offline',sAttente:'Waiting for the radio',
  sVersions:'S3 and C3 versions differ',sAppairage:'Pairing',sSansTelecommande:'No remote heard',
  sAAppairer:'Lamp not paired',sAppaire:'Paired',
@@ -351,7 +355,7 @@ en:{
  briOff:'off',inconnue:'unknown',aucune:'none',enLigne:'online',horsLigne:'offline',connecte:'connected',deconnecte:'disconnected',
  bon:'good',moyen:'fair',faible:'weak',
  pretOk:'The bridge sees “front only”: you can start.',pretVoit:s=>`The bridge sees: ${s}.`,etatInconnu:'unknown state',
- jZones:s=>'Zones: '+s,zonesInconnues:'unknown',jPont:s=>'Bridge: '+s,
+ jZones:s=>'Zones: '+s,jPont:s=>'Bridge: '+s,
  nZone:(z,v)=>`${z==='front'?'front':'back'} ${v?'on':'off'}`,nOff:'all off',nAuto:'Auto',nAutoOff:'out of Auto',nBri:v=>`brightness ${v} %`,nTemp:v=>`colour temperature ${v} K`,
  mdpChoisir:'Choose a password',
  mdpPremier:u=>`First login: the bridge still uses ${u} / admin, which everyone knows. Choose your password to unlock the page.`,
@@ -368,9 +372,13 @@ en:{
  pAucune:'No remote heard. Bring it closer to the bridge and try again.',
  pGarde:a=>`Address ${a} is kept until another one is found.`,
  pIntro:"Pair your lamp's remote with the bridge. You'll have 30 seconds to turn the dial.",
- reappairer:'Pair again',appairer:'Pair',jAppairage:'Pairing started',jAppairageKo:m=>'Pairing refused: '+m,
+ reappairer:'Pair again',appairer:'Pair',jAppairageKo:m=>'Pairing refused: '+m,
  mdpCourt:'At least 8 characters.',mdpDiff:"The two passwords don't match.",mdpAdmin:'Choose a password other than admin.',
  jMdp:'Page password changed',
+ jDemarrage:r=>'Bridge started: '+({power:'power on',restart:'software restart (update or settings)',crash:'after a crash',watchdog:'after a hang',brownout:'after a voltage drop',reset:'reset button'}[r]||'unknown cause'),
+ jCmd:(s,n)=>`${s}: ${n}`,jRefusee:m=>'refused: '+m,jAppairageDe:s=>`Pairing started (${s})`,
+ jTelecommande:s=>'Remote: '+s,telecommande:'remote',jAutoOn:'Auto on',jAutoOff:'Auto off',
+ jWifi:u=>u?'Wi-Fi connected':'Wi-Fi lost',jMqtt:u=>u?'MQTT connected':'MQTT disconnected',
  mdpOk:u=>`Password saved. Your browser will ask you to log in again: ${u} and this new password.`,
  mIllisible:"Couldn't read the settings",inchange:'unchanged',aucun:'none',
  mPerso:'Settings saved from this page.',mFirmware:'Firmware settings (halo-mqtt.yaml).',
@@ -445,7 +453,7 @@ function appliquerLangue(){
 }
 function choisirLangue(l){
   L=l;try{localStorage.setItem('halo-langue',l);}catch(e){}
-  appliquerLangue();textesMqtt();textesWifi();dessiner();
+  appliquerLangue();textesMqtt();textesWifi();dessiner();dessinerJournal();
   if(T&&!$('tEtape').hidden)afficherEtape();
   if(T&&!$('tFin').hidden)finir();
 }
@@ -455,8 +463,11 @@ document.querySelectorAll('[data-langue]').forEach(b=>b.onclick=()=>choisirLangu
 const sim={front:1,back:0,brightness:72,temperature:4000,auto:location.search.includes('auto'),radio:true,status:'ready',mqtt:true,rssi:-61,address:'1A2B3C4D',pairing:false,uptime:4210,user:'admin',default_password:location.search.includes('mdp')};
 const simMqtt={broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:true,firmware:false};
 const simWifi={name:'halo-bridge-a1b2c3',connected:true,ssid:'Maison',ip:'192.0.2.51'};
+const simJ=[{t:0,k:'start',reason:'power'},{t:4,k:'wifi',up:true},{t:6,k:'mqtt',up:true},{t:7,k:'status',status:'ready'},
+ {t:7,k:'zones',front:1,back:0,remote:false},{t:3100,k:'level',brightness:72},{t:3650,k:'cmd',src:'mqtt',temperature:4000,ok:true}];
+const simNoter=e=>{simJ.push({t:sim.uptime,...e});if(simJ.length>50)simJ.shift();};
 async function lire(){
-  if(DEMO){sim.uptime++;return {...sim,brightness:sim.front||sim.back?sim.brightness:0};}
+  if(DEMO){sim.uptime++;return {...sim,journal:simV,brightness:sim.front||sim.back?sim.brightness:0};}
   const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(2500)});
   if(!r.ok)throw new Error(r.status);
   return r.json();
@@ -467,8 +478,9 @@ async function poster(chemin,params){
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok)throw new Error(j.error||t('refuse'));
 }
+let simV=7;
 function simuler(chemin,p){
-  if(chemin==='/api/password'){sim.default_password=false;return;}
+  if(chemin==='/api/password'){sim.default_password=false;simNoter({k:'password'});simV++;return;}
   if(chemin==='/api/mqtt'){
     if(p.reset)Object.assign(simMqtt,{broker:'',port:1883,username:'',password_set:false,prefix:'benq/halo',custom:false});
     else Object.assign(simMqtt,{broker:p.broker,port:Number(p.port),username:p.username,prefix:p.prefix,custom:true},'password'in p?{password_set:!!p.password&&!!p.username}:{password_set:simMqtt.password_set&&!!p.username});
@@ -476,9 +488,11 @@ function simuler(chemin,p){
   }
   if(chemin==='/api/wifi'){simWifi.ssid=p.ssid;return;}
   if(chemin==='/api/pair'){
+    simNoter({k:'pair',src:'web',ok:true});simV++;
     sim.pairing=true;sim.status="pairing: turn the remote's dial now";
     setTimeout(()=>{sim.pairing=false;sim.status='paired: 1A2B3C4D';},5000);return;
   }
+  const c={k:'cmd',src:'web',ok:true};for(const k in p)c[k]=Number(p[k]);simNoter(c);simV++;
   setTimeout(()=>{
     for(const k in p)if(k!=='auto')sim[k]=Number(p[k]);
     if('brightness'in p&&!sim.front&&!sim.back)sim.front=1;
@@ -486,10 +500,15 @@ function simuler(chemin,p){
     sim.auto=Number(p.auto)===1&&!!(sim.front||sim.back);
   },250);
 }
+/* The bridge's log keeps the commands that reached it, and why it refused them: the page
+ * only notes those that never got that far. */
+const DU_PONT=new Set(['Radio hors ligne : commande ignorée','Aucune lampe appairée',"Le pont attend encore l'état du S3",
+ 'Appairage en cours : commande ignorée','Allume une zone avant de régler la teinte','Allume une zone avant de lancer Auto',
+ 'Commande refusée par le pont','Radio hors ligne : appairage impossible']);
 async function envoyer(params,nom){
   if(!('auto'in params))autoDemande=0;
-  try{await poster('/api/set',params);noter(t('envoye',nom));setTimeout(rafraichir,400);return true;}
-  catch(e){const m=raison(e);noter(t('echec',nom,m),true);dire(m);return false;}
+  try{await poster('/api/set',params);setTimeout(rafraichir,400);return true;}
+  catch(e){const m=raison(e);if(!DU_PONT.has(e.message))noter(t('echec',nom,m),true);dire(m);return false;}
 }
 
 /* ---------- Affichage ---------- */
@@ -497,11 +516,14 @@ const STATUTS={'ready':['ok','sPret'],"lamp didn't answer":['ko','sMuette'],'rad
  'waiting for the radio':['','sAttente'],'radio firmware mismatch':['ko','sVersions'],
  "pairing: turn the remote's dial now":['','sAppairage'],'pairing: no remote heard':['ko','sSansTelecommande'],
  'pairing needs the radio online':['ko','sHors'],'no lamp address: press Pair':['','sAAppairer']};
+function etiquette(s){
+  if(s.startsWith('paired:'))return ['ok',t('sAppaire')];
+  const x=STATUTS[s];
+  return x?[x[0],t(x[1])]:['',s];
+}
 function statut(){
   if(!enLigne)return ['ko',t('injoignable')];
-  if(S.status.startsWith('paired:'))return ['ok',t('sAppaire')];
-  const s=STATUTS[S.status];
-  return s?[s[0],t(s[1])]:['',S.status];
+  return etiquette(S.status);
 }
 function couleur(k){
   const t=[[2700,[255,176,100]],[4000,[255,216,172]],[5200,[255,242,228]],[6500,[220,232,255]]];
@@ -570,11 +592,9 @@ function dessiner(){
 async function rafraichir(){
   try{
     const n=await lire();
-    if(S){
-      if(n.front!==S.front||n.back!==S.back)noter(t('jZones',n.front<0?t('zonesInconnues'):zones(n.front,n.back).toLowerCase()));
-      if(n.status!==S.status){S=n;enLigne=true;noter(t('jPont',statut()[1]),statut()[0]==='ko');}
-    }
+    if(S&&n.uptime<S.uptime)jVersion=-1;  // restarted: a new log, whatever its version
     S=n;enLigne=true;
+    if(n.journal!==jVersion)chargerJournal();
   }catch(e){if(enLigne)noter(t('injoignable'),true);enLigne=false;}
   dessiner();
 }
@@ -691,9 +711,9 @@ function dessinerAppairage(){
 }
 async function appairer(){
   try{
-    await poster('/api/pair',{});noter(t('jAppairage'));
+    await poster('/api/pair',{});
     P={phase:'cours',fin:Date.now()+30000,depart:Date.now()+1500};setTimeout(rafraichir,300);
-  }catch(e){const m=raison(e);dire(m);noter(t('jAppairageKo',m),true);P.phase='repos';}
+  }catch(e){const m=raison(e);dire(m);if(!DU_PONT.has(e.message))noter(t('jAppairageKo',m),true);P.phase='repos';}
   dessiner();
 }
 $('pGo').onclick=()=>{if(S.address){P={phase:'confirme'};dessiner();}else appairer();};
@@ -708,7 +728,7 @@ $('mdpGo').onclick=async()=>{
   if(a==='admin')return dire(t('mdpAdmin'));
   try{
     await poster('/api/password',{password:a});
-    $('mdp1').value=$('mdp2').value='';noter(t('jMdp'));
+    $('mdp1').value=$('mdp2').value='';
     $('mdpTexte').textContent=t('mdpOk',S.user||'admin');
     if(!DEMO)setTimeout(()=>location.reload(),2500);else rafraichir();
   }catch(e){dire(raison(e));}
@@ -794,11 +814,68 @@ $('wOui').onclick=async()=>{
 };
 
 /* ---------- Journal, messages, onglets ---------- */
-function noter(s,ko){
-  const li=document.createElement('li'),h=document.createElement('time'),x=document.createElement('span');
-  h.textContent=new Date().toLocaleTimeString(LOC());x.textContent=s;if(ko)li.className='ko';
-  li.append(h,x);$('journal').prepend(li);$('jVide').hidden=true;
-  while($('journal').children.length>80)$('journal').lastChild.remove();
+/* Added 2026-12-29: the bridge's own log (GET /api/journal, emptied when the C3 restarts),
+ * and the page's notes (tests, a bridge it can't reach), merged by time. */
+const notes=[];
+let jC3=[],jVersion=-1,jEnCours=false,demarrage=null;
+function noter(s,ko){notes.unshift({w:Date.now(),s,ko:!!ko});notes.length=Math.min(notes.length,80);dessinerJournal();}
+async function lireJournal(){
+  if(DEMO)return {now:sim.uptime,version:simV,entries:simJ};
+  const r=await fetch('/api/journal',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function chargerJournal(){
+  if(jEnCours)return;
+  jEnCours=true;
+  try{
+    const j=await lireJournal(),d=Date.now()-j.now*1000;
+    if(demarrage===null||Math.abs(d-demarrage)>5000)demarrage=d;  // same start: the times stay put
+    // i/1000: entries of the same second keep their order
+    jC3=j.entries.map((e,i)=>({w:demarrage+e.t*1000+i/1000,e}));jVersion=j.version;dessinerJournal();
+  }catch(e){}
+  jEnCours=false;
+}
+const SOURCES={web:'Web',mqtt:'MQTT'};
+const erreurPont=m=>L==='en'&&ERREURS_EN[m]||m;
+function nommer(e){
+  const p=[];
+  if('front'in e)p.push(t('nZone','front',e.front));
+  if('back'in e)p.push(t('nZone','back',e.back));
+  if('brightness'in e)p.push(e.brightness?t('nBri',e.brightness):t('nOff'));
+  if('temperature'in e)p.push(t('nTemp',e.temperature));
+  if('auto'in e)p.push(t(e.auto?'nAuto':'nAutoOff'));
+  return p.join(', ');
+}
+function resultat(s,e){return e.ok?[s,false]:[`${s} (${t('jRefusee',erreurPont(e.error||''))})`,true];}
+function texteEntree(e){  // [text, ko]
+  switch(e.k){
+    case 'start':return [t('jDemarrage',e.reason),['crash','watchdog','brownout'].includes(e.reason)];
+    case 'cmd':return resultat(t('jCmd',SOURCES[e.src]||e.src,nommer(e)),e);
+    case 'pair':return resultat(t('jAppairageDe',SOURCES[e.src]||e.src),e);
+    case 'zones':return [t('jZones',zones(e.front,e.back).toLowerCase())+(e.remote?` (${t('telecommande')})`:''),false];
+    case 'level':return [t('jTelecommande','brightness'in e?t('nBri',e.brightness):t('nTemp',e.temperature)),false];
+    case 'auto':return [t(e.on?'jAutoOn':'jAutoOff'),false];
+    case 'status':{const [c,s]=etiquette(e.status);return [t('jPont',s),c==='ko'];}
+    case 'wifi':return [t('jWifi',e.up),!e.up];
+    case 'mqtt':return [t('jMqtt',e.up),!e.up];
+    case 'password':return [t('jMdp'),false];
+  }
+  return [e.k,false];
+}
+function heure(w){
+  const d=new Date(w);
+  if(d.toDateString()===new Date().toDateString())return d.toLocaleTimeString(LOC());
+  return d.toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+function dessinerJournal(){
+  const l=[...notes,...jC3.map(x=>{const [s,ko]=texteEntree(x.e);return {w:x.w,s,ko};})].sort((a,b)=>b.w-a.w).slice(0,80);
+  $('journal').replaceChildren(...l.map(x=>{
+    const li=document.createElement('li'),h=document.createElement('time'),s=document.createElement('span');
+    h.textContent=heure(x.w);s.textContent=x.s;if(x.ko)li.className='ko';
+    li.append(h,s);return li;
+  }));
+  $('jVide').hidden=l.length>0;
 }
 let minuterie;
 function dire(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(minuterie);minuterie=setTimeout(()=>$('toast').hidden=true,3000);}

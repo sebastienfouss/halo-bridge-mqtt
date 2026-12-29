@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Added 2026-12-29: the page of the bridge's own Wi-Fi network (its access point),
+     in place of ESPHome's. It lists the networks (/config.json) and saves one
+     (/wifisave), both still ESPHome's captive_portal. No login: like ESPHome's,
+     it only answers while that network is open. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Halo Bridge</title>
+<style>
+:root{--nuit:#121722;--surface:#1a2130;--relief:#242d40;--trait:#323d55;--texte:#eef2f9;--discret:#96a3bb;--ok:#6fd6a8;--ko:#ff8178;--lum:#ffd6aa}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--nuit);color:var(--texte);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+header{padding:18px 0 12px}
+h1{font-size:1.3rem;font-weight:650;letter-spacing:-.015em}
+h2{font-size:1.1rem;font-weight:620;margin-bottom:6px}
+p{color:var(--discret)}
+.bloc{background:var(--surface);border-radius:20px;padding:18px;margin-bottom:12px}
+button{font:inherit;color:inherit;background:var(--relief);border:1px solid var(--trait);border-radius:14px;padding:13px 16px;cursor:pointer;min-height:48px}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--lum);outline-offset:2px}
+.principal{background:var(--lum);border-color:var(--lum);color:#1a1510;font-weight:650;width:100%;margin-top:16px}
+.titre{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.titre button{min-height:40px;padding:8px 14px;background:transparent;font-size:.9rem}
+ul{list-style:none;margin-top:10px}
+li button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:8px;text-align:left;border-radius:14px}
+li button[aria-pressed=true]{border-color:var(--lum);box-shadow:inset 0 0 0 1px var(--lum)}
+li b{font-weight:560;overflow-wrap:anywhere}
+li span{flex:none;font-size:.85rem;color:var(--discret)}
+.barres{display:inline-flex;align-items:flex-end;gap:2px;height:14px;margin-left:8px;vertical-align:-1px}
+.barres i{width:4px;border-radius:1px;background:var(--trait)}
+.barres i.on{background:var(--texte)}
+.champ{display:block;margin-top:14px}
+.champ span{display:block;font-size:.85rem;color:var(--discret);margin-bottom:4px}
+.champ input{width:100%;font:inherit;color:var(--texte);background:var(--nuit);border:1px solid var(--trait);border-radius:12px;padding:11px 14px;min-height:48px}
+.voir{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--discret);font-size:.9rem}
+.voir input{width:18px;height:18px;accent-color:var(--lum)}
+.erreur{color:var(--ko);margin-top:10px}
+.fait h2{color:var(--ok)}
+.fait p+p{margin-top:10px}
+code{font:inherit;color:var(--texte);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><h1>Halo Bridge</h1></header>
+
+<form class="bloc" id="choix" novalidate>
+  <h2 id="tTitre"></h2>
+  <p id="tIntro"></p>
+  <div class="titre" style="margin-top:14px"><b id="tReseaux"></b><button type="button" id="actualiser"></button></div>
+  <p id="vide" style="margin-top:10px"></p>
+  <ul id="liste"></ul>
+  <label class="champ"><span id="tSsid"></span><input id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+  <label class="champ"><span id="tPsk"></span><input id="psk" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+  <label class="voir"><input type="checkbox" id="voir"><span id="tVoir"></span></label>
+  <p class="erreur" id="erreur" role="alert" hidden></p>
+  <button class="principal" id="go"></button>
+</form>
+
+<section class="bloc fait" id="fait" hidden>
+  <h2 id="tFait"></h2>
+  <p id="tSuite"></p>
+  <p id="tAdresse"></p>
+  <p id="tEchec"></p>
+</section>
+
+<script>
+'use strict';
+const L=(navigator.language||'').toLowerCase().startsWith('fr')?'fr':'en';
+const TEXTES={
+ fr:{titre:'Wi-Fi du pont',intro:'Choisis le réseau Wi-Fi de la maison. Le pont s’y connecte, puis ce réseau-ci disparaît.',
+  reseaux:'Réseaux trouvés',actualiser:'Actualiser',cherche:'Recherche des réseaux…',aucun:'Aucun réseau trouvé pour l’instant. Tu peux aussi taper son nom.',
+  ssid:'Nom du réseau',psk:'Mot de passe',voir:'Afficher le mot de passe',go:'Se connecter',ouvert:'ouvert',protege:'protégé',
+  sansSsid:'Choisis un réseau ou tape son nom.',ssidLong:'Nom du réseau : 32 octets au plus.',ssidInvisible:'Nom du réseau : pas de caractères invisibles.',
+  pskKo:'Mot de passe : de 8 à 63 caractères, ou vide pour un réseau ouvert.',envoiKo:'Le pont n’a pas répondu. Vérifie que tu es toujours connecté à son réseau, puis réessaie.',
+  fait:'C’est enregistré',suite:s=>`Le pont se connecte à « ${s} ». Remets ton téléphone sur ce réseau.`,
+  adresse:n=>`Ensuite, ouvre <code>http://${n}.local</code>, ou l’adresse que ta box donne au pont.`,
+  echec:n=>`Si le réseau « ${n} » est toujours là dans une minute, la connexion a échoué : reconnecte-toi dessus et vérifie le mot de passe.`},
+ en:{titre:'Bridge Wi-Fi',intro:'Choose your home Wi-Fi network. The bridge joins it, then this network goes away.',
+  reseaux:'Networks found',actualiser:'Refresh',cherche:'Looking for networks…',aucun:'No network found yet. You can also type its name.',
+  ssid:'Network name',psk:'Password',voir:'Show password',go:'Connect',ouvert:'open',protege:'secured',
+  sansSsid:'Choose a network or type its name.',ssidLong:'Network name: 32 bytes at most.',ssidInvisible:'Network name: no invisible characters.',
+  pskKo:'Password: 8 to 63 characters, or empty for an open network.',envoiKo:'The bridge didn’t answer. Check that you’re still on its network, then try again.',
+  fait:'Saved',suite:s=>`The bridge is joining “${s}”. Put your phone back on that network.`,
+  adresse:n=>`Then open <code>http://${n}.local</code>, or the address your router gives the bridge.`,
+  echec:n=>`If the “${n}” network is still there in a minute, joining failed: connect to it again and check the password.`}
+};
+const t=(k,...a)=>{const v=TEXTES[L][k];return typeof v==='function'?v(...a):v;};
+const $=id=>document.getElementById(id);
+document.documentElement.lang=L;
+for(const [id,k] of [['tTitre','titre'],['tIntro','intro'],['tReseaux','reseaux'],['actualiser','actualiser'],['tSsid','ssid'],['tPsk','psk'],['tVoir','voir'],['go','go'],['tFait','fait']])$(id).textContent=t(k);
+
+let nom='halo-bridge',reseaux=[];
+/* The bars: rssi in dBm, as the main page rates it. */
+const barres=r=>{const n=r>-60?4:r>-67?3:r>-75?2:1;return '<span class="barres">'+[5,8,11,14].map((h,i)=>`<i style="height:${h}px"${i<n?' class="on"':''}></i>`).join('')+'</span>';};
+const echapper=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function dessiner(){
+  $('vide').hidden=reseaux.length>0;
+  $('liste').innerHTML=reseaux.map((r,i)=>`<li><button type="button" data-i="${i}" aria-pressed="${r.ssid===$('ssid').value}"><b>${echapper(r.ssid)}</b><span>${t(r.lock?'protege':'ouvert')}${barres(r.rssi)}</span></button></li>`).join('');
+}
+let essais=0,minuterie=0;
+async function charger(){
+  clearTimeout(minuterie);
+  try{
+    const r=await fetch('/config.json',{cache:'no-store'}),j=await r.json();
+    if(j.name)nom=j.name;
+    const vus=new Map();
+    for(const a of j.aps||[])if(a.ssid&&(!vus.has(a.ssid)||vus.get(a.ssid).rssi<a.rssi))vus.set(a.ssid,a);
+    reseaux=[...vus.values()].sort((a,b)=>b.rssi-a.rssi);
+  }catch(e){}
+  essais++;
+  $('vide').textContent=t(reseaux.length||essais>3?'aucun':'cherche');
+  dessiner();
+  if(!reseaux.length&&essais<20)minuterie=setTimeout(charger,3000);  // the first scan takes a few seconds
+}
+$('actualiser').onclick=()=>{essais=0;$('vide').textContent=t('cherche');charger();};
+$('liste').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const r=reseaux[b.dataset.i];$('ssid').value=r.ssid;dessiner();
+  if(r.lock)$('psk').focus();
+};
+$('ssid').oninput=dessiner;
+$('voir').onchange=()=>{$('psk').type=$('voir').checked?'text':'password';};
+/* The bridge's own rules for a network (halo_web_logic.cpp, check_wifi). */
+function verifier(s,p){
+  if(!s)return t('sansSsid');
+  if(new TextEncoder().encode(s).length>32)return t('ssidLong');
+  if(/[\x00-\x1f\x7f]/.test(s))return t('ssidInvisible');
+  if(p&&!/^[0-9a-fA-F]{64}$/.test(p)&&(p.length<8||p.length>63||/[^\x20-\x7e]/.test(p)))return t('pskKo');
+  return '';
+}
+$('choix').onsubmit=async e=>{
+  e.preventDefault();
+  const s=$('ssid').value,p=$('psk').value,ko=verifier(s,p);
+  $('erreur').textContent=ko;$('erreur').hidden=!ko;
+  if(ko)return;
+  $('go').disabled=true;
+  try{
+    const r=await fetch('/wifisave?'+new URLSearchParams({ssid:s,psk:p}),{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status);
+    $('psk').value='';
+    $('tSuite').textContent=t('suite',s);
+    $('tAdresse').innerHTML=t('adresse',echapper(nom));
+    $('tEchec').textContent=t('echec',nom);
+    $('choix').hidden=true;$('fait').hidden=false;
+  }catch(err){$('erreur').textContent=t('envoiKo');$('erreur').hidden=false;}
+  $('go').disabled=false;
+};
+charger();
+</script>
+</body>
+</html>

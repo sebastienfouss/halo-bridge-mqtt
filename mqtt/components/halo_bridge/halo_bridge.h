@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 
+#include <functional>
 #include <array>
 #include <string>
 
@@ -63,9 +64,14 @@ class HaloBridge : public Component, public uart::UARTDevice {
   const std::string &status_text() const { return this->status_text_; }
   // Added 2026-12-28: the lamp said it's in Auto, and nothing since may have ended it. Never a guess.
   bool lamp_auto() const;
+  /* Added 2026-12-29 for the page's log: each report from the S3 (a HALO_WIRE_EVENT_*),
+   * with what it said before. Main loop. */
+  using ReportCallback = std::function<void(uint8_t event, const halo_known_t &before, const halo_known_t &after)>;
+  void set_on_report(ReportCallback callback) { this->on_report_ = std::move(callback); }
  protected:
   std::string status_text_;  // the last set_status_(), with or without a status sensor
   halo_known_t reported_{};
+  ReportCallback on_report_;
 
 
  protected:

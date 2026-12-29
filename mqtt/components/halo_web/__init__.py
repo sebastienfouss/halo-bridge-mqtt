@@ -24,6 +24,8 @@ DEPENDENCIES = ["network", "halo_bridge", "halo_mqtt"]
 AUTO_LOAD = ["web_server_base"]
 
 CONF_PAGE = "page"
+CONF_SETUP_PAGE = "setup_page"
+CONF_SETUP_DATA_ID = "setup_data_id"
 CONF_AUTH = "auth"
 CONF_RESET_PASSWORD = "reset_password"
 CONF_OTA_ID = "ota_id"
@@ -63,6 +65,9 @@ CONFIG_SCHEMA = cv.All(
             # Digest keeps the password off the wire; plain http otherwise sends it on every request.
             cv.Optional(CONF_AUTH, default="digest"): cv.one_of("digest", "basic", lower=True),
             cv.Optional(CONF_PAGE, default="web/index.html"): cv.file_,
+            # Added 2026-12-29: the page of the bridge's own network (captive_portal).
+            cv.Optional(CONF_SETUP_PAGE, default="web/setup.html"): cv.file_,
+            cv.GenerateID(CONF_SETUP_DATA_ID): cv.declare_id(cg.uint8),
             # Added 2026-12-29: the page's password becomes this OTA's, so an image
             # shared with everyone has no update password of its own. The OTA needs
             # a password key, even "", for ESPHome to build its password check.
@@ -86,6 +91,12 @@ async def to_code(config):
     page = gzip.compress(Path(config[CONF_PAGE]).read_bytes(), compresslevel=9, mtime=0)
     data = cg.progmem_array(config[CONF_RAW_DATA_ID], [HexInt(x) for x in page])
     cg.add(var.set_page(data, len(page)))
+    setup = gzip.compress(Path(config[CONF_SETUP_PAGE]).read_bytes(), compresslevel=9, mtime=0)
+    setup_data = cg.progmem_array(config[CONF_SETUP_DATA_ID], [HexInt(x) for x in setup])
+    cg.add(var.set_setup_page(setup_data, len(setup)))
+    # Here, before App.setup(): the portal can open during the Wi-Fi's setup, and the
+    # first handler in the list that says yes gets the request.
+    cg.add(base.add_handler_without_auth(var.setup_page()))
 
     cg.add_define("USE_WEBSERVER_AUTH")
     if config[CONF_AUTH] == "digest":
