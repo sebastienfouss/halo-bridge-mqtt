@@ -1,10 +1,14 @@
 # halo-bridge-mqtt: the C3 with MQTT and a web page, based on ESPBoards v1.0.0.
 # 2026-12-27. SPDX-License-Identifier: GPL-3.0-only
+# Modified 2026-12-29: no secrets, so one image fits everyone. The C3 opens its own
+# access point to get the Wi-Fi network; the page sets the rest (docs/installation.md).
 substitutions:
   root: benq/halo
 
 esphome:
   name: halo-bridge
+  # Each bridge gets its own name, access point and <name>.local: halo-bridge-a1b2c3.
+  name_add_mac_suffix: true
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -21,12 +25,20 @@ logger:
   hardware_uart: USB_SERIAL_JTAG
 ota:
   - platform: esphome
-    password: !secret ota_password
+    id: ota_esphome
+    # Empty here: the page's password replaces it (halo_web, ota_id). While the page
+    # still has admin, updates over the network are refused.
+    password: ""
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  # No network here: the access point's page saves it, then the web page can change it.
+  # The access point opens with no network saved, or 90 s after a start that can't reach
+  # it, and never once connected until the next start (halo_web).
+  ap: {}
   output_power: 17dB
   power_save_mode: none
+
+# The access point's page: pick the network, give its password.
+captive_portal:
 
 uart:
   id: radio_uart
@@ -51,15 +63,16 @@ halo_bridge:
     internal: true
     id: pair_remote
 
-# MQTT topics under <prefix>/ (docs/mqtt.md). The prefix and the broker
-# connection come from here until the web page saves others.
+# MQTT topics under <prefix>/ (docs/mqtt.md). The broker connection and the prefix
+# come from the web page; the prefix starts as this one.
 halo_mqtt:
   prefix: ${root}
 
-# Web page at http://<C3 address>/. First login: admin / admin, then the page
-# asks for a new password.
+# Web page at http://<C3 address>/ or http://<name>.local/. First login: admin / admin,
+# then the page asks for a new password.
 halo_web:
   page: web/index.html
+  ota_id: ota_esphome
 
 light:
   - platform: halo_bridge
@@ -73,10 +86,9 @@ light:
 
 mqtt:
   id: bus
-  broker: !secret mqtt_broker
+  # None here: MQTT stays off until the web page saves a broker (halo_mqtt).
+  broker: ""
   port: 1883
-  username: !secret mqtt_username
-  password: !secret mqtt_password
   discovery: false
   discover_ip: false
   reboot_timeout: 0s

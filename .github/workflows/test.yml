@@ -69,7 +69,7 @@ jobs:
           key: esphome-2026.9.1-${{ runner.os }}
       # The version this firmware was built and tested with.
       - run: pip install esphome==2026.9.1
-      - run: cp secrets.example.yaml secrets.yaml
+      # No secrets.yaml: the config must stay free of secrets (one image for everyone).
       - run: esphome config halo-mqtt.yaml
       - run: esphome compile halo-mqtt.yaml
 

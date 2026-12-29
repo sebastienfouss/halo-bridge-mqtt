@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Modified 2026-12-29: no broker, no MQTT. */
 #include "halo_mqtt.h"
 
 #include <algorithm>
@@ -60,6 +61,9 @@ void HaloMqtt::setup() {
   }
 
   auto *client = mqtt::global_mqtt_client;
+  // No broker in the firmware (the shared image) and none saved: MQTT stays off. The
+  // client reads this in its setup(), which comes after ours.
+  client->set_enable_on_boot(!this->values_.broker.empty());
   if (this->custom_) {
     client->set_broker_address(this->values_.broker);
     client->set_broker_port(this->values_.port);
@@ -87,9 +91,10 @@ void HaloMqtt::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Halo MQTT:\n"
                 "  Prefix: %s\n"
-                "  Broker: %s:%u\n"
+                "  Broker: %s, port %u\n"
                 "  Settings: %s",
-                this->values_.prefix.c_str(), this->values_.broker.c_str(), this->values_.port,
+                this->values_.prefix.c_str(),
+                this->values_.broker.empty() ? "none, MQTT off" : this->values_.broker.c_str(), this->values_.port,
                 this->custom_ ? "from the web page" : "firmware");
 }
 

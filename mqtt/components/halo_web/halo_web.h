@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Added 2026-12-27: serves web/index.html and its small JSON API on the C3. */
+/* Added 2026-12-27: serves web/index.html and its small JSON API on the C3.
+ * 2026-12-29: the Wi-Fi network, the access point, and the OTA password. */
 #pragma once
 
 #include "esphome/core/component.h"
@@ -9,6 +10,10 @@
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/components/halo_bridge/halo_bridge.h"
 #include "esphome/components/halo_mqtt/halo_mqtt.h"
+
+#ifdef USE_HALO_WEB_OTA
+#include "esphome/components/esphome/ota/ota_esphome.h"
+#endif
 
 #include "halo_web_logic.h"
 
@@ -32,6 +37,10 @@ class HaloWeb : public Component, public AsyncWebHandler {
   }
   void set_reset_password(bool reset) { this->reset_password_ = reset; }
   void set_mqtt(halo_mqtt::HaloMqtt *mqtt) { this->mqtt_settings_ = mqtt; }
+#ifdef USE_HALO_WEB_OTA
+  // Updates over the network take the page's password (admin refuses them all).
+  void set_ota(::esphome::ESPHomeOTAComponent *ota) { this->ota_ = ota; }
+#endif
 
   void setup() override;
   void loop() override;
@@ -40,25 +49,32 @@ class HaloWeb : public Component, public AsyncWebHandler {
   float get_setup_priority() const override { return setup_priority::WIFI - 1.0f; }
 
   // Every path: the auth check in front of us then covers them all, 404s included.
-  bool canHandle(AsyncWebServerRequest *request) const override { return true; }
+  // Except the GETs the access point's own page answers while it is open.
+  bool canHandle(AsyncWebServerRequest *request) const override;
   void handleRequest(AsyncWebServerRequest *request) override;
 
  protected:
-  enum Kind : uint8_t { KIND_SET, KIND_PAIR, KIND_PASSWORD, KIND_MQTT, KIND_MQTT_RESET };
+  enum Kind : uint8_t { KIND_SET, KIND_PAIR, KIND_PASSWORD, KIND_MQTT, KIND_MQTT_RESET, KIND_WIFI };
 
   // httpd task
   void handle_set_(AsyncWebServerRequest *request);
   void handle_password_(AsyncWebServerRequest *request);
   void handle_mqtt_(AsyncWebServerRequest *request);
+  void handle_wifi_(AsyncWebServerRequest *request);
+  // password: the page's new password, or the Wi-Fi network's with KIND_WIFI.
   const char *run_(Kind kind, const Command &cmd = {}, const std::string &password = {},
-                   const MqttValues &mqtt = {});
+                   const MqttValues &mqtt = {}, const std::string &ssid = {});
   // main loop
   void load_password_();
   const char *carry_out_();
   const char *apply_(const Command &cmd);
   const char *pair_();
   const char *save_password_(const std::string &password);
+  const char *save_wifi_(const std::string &ssid, const std::string &password);
+  void update_ota_password_();
+  void close_access_point_();
   State read_state_();
+  WifiInfo read_wifi_();
 
   web_server_base::WebServerBase *base_;
   halo_bridge::HaloBridge *bridge_{nullptr};
@@ -70,6 +86,10 @@ class HaloWeb : public Component, public AsyncWebHandler {
   halo_mqtt::HaloMqtt *mqtt_settings_{nullptr};
   ESPPreferenceObject password_pref_;
   uint32_t last_state_{0};
+#ifdef USE_HALO_WEB_OTA
+  ::esphome::ESPHomeOTAComponent *ota_{nullptr};
+#endif
+  bool access_point_closed_{false};  // connected once since the restart: no access point until the next one
 
   /* What the auth check compares against. Written by loop() only while the one httpd
    * task is parked in run_(), so it is never read half-written. */
@@ -83,10 +103,13 @@ class HaloWeb : public Component, public AsyncWebHandler {
   Command cmd_;
   std::string new_password_;
   MqttValues new_mqtt_;
+  std::string new_ssid_;
   const char *error_{nullptr};  // loop()'s answer: nullptr or a string literal
   bool using_default_{true};    // still the default password: only the password can change
   MqttValues mqtt_;             // the settings in use: they only change with a restart
   bool mqtt_custom_{false};
+  bool mqtt_firmware_{false};   // the firmware has a broker
+  WifiInfo wifi_;
 };
 
 }  // namespace halo_web

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. 2026-12-28: auto. */
+/* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. 2026-12-28: auto.
+ * 2026-12-29: the Wi-Fi network. */
 #pragma once
 
 #include <cstddef>
@@ -41,8 +42,24 @@ const char *check_new_password(const std::string &password, const std::string &d
 const char *parse_mqtt(const std::string *broker, const std::string *port, const std::string *username,
                        const std::string *password, const std::string *prefix, const MqttValues &current,
                        MqttValues *out);
-/* GET /api/mqtt, without the password. custom: saved from the page, not the firmware's values. */
-std::string mqtt_json(const MqttValues &v, bool custom);
+/* GET /api/mqtt, without the password. custom: saved from the page, not the firmware's values.
+ * firmware: the firmware has a broker of its own; without one, MQTT is off until the page saves one. */
+std::string mqtt_json(const MqttValues &v, bool custom, bool firmware);
+
+/* POST /api/wifi. ssid: 1 to 32 bytes, no control characters. password: empty for an open
+ * network, otherwise 8 to 63 printable ASCII characters or 64 hex digits, as WPA2 allows.
+ * Returns nullptr, or a French error. */
+static constexpr size_t SSID_MAX = 32;
+const char *check_wifi(const std::string *ssid, const std::string *password);
+
+struct WifiInfo {
+  std::string name;  // the bridge's name: its access point, and <name>.local
+  bool connected{false};
+  std::string ssid;  // the network it is connected to
+  std::string ip;    // its address there
+};
+/* GET /api/wifi, without the password. */
+std::string wifi_json(const WifiInfo &w);
 
 struct State {
   int front{-1}, back{-1}, brightness{-1}, temperature{-1};  // HaloBridge::observed()

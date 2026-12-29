@@ -32,6 +32,8 @@ class HaloMqtt : public Component {
   // Main loop only.
   const MqttValues &values() const { return this->values_; }
   bool custom() const { return this->custom_; }  // saved from the page, not the firmware's
+  // Added 2026-12-29: the shared image has none, and MQTT stays off until the page saves one.
+  bool firmware_broker() const { return !this->firmware_.broker.empty(); }
   /* Saves new settings (nullptr: back to the firmware's) and restarts a second later. */
   const char *save(const MqttValues *values);
 

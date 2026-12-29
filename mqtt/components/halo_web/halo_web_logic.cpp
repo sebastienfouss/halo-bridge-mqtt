@@ -117,7 +117,7 @@ const char *parse_mqtt(const std::string *broker, const std::string *port, const
   return nullptr;
 }
 
-std::string mqtt_json(const MqttValues &v, bool custom) {
+std::string mqtt_json(const MqttValues &v, bool custom, bool firmware) {
   std::string out = "{";
   append_string(out, "broker", v.broker);
   char buf[16];
@@ -130,6 +130,42 @@ std::string mqtt_json(const MqttValues &v, bool custom) {
   append_string(out, "prefix", v.prefix);
   out += ",\"custom\":";
   out += custom ? "true" : "false";
+  out += ",\"firmware\":";
+  out += firmware ? "true" : "false";
+  out += '}';
+  return out;
+}
+
+// Added 2026-12-29.
+const char *check_wifi(const std::string *ssid, const std::string *password) {
+  if (ssid == nullptr || ssid->empty() || ssid->size() > SSID_MAX)
+    return "Réseau Wi-Fi : de 1 à 32 octets";
+  for (unsigned char c : *ssid)
+    if (c < 0x20 || c == 0x7F)
+      return "Réseau Wi-Fi : pas de caractères invisibles";
+  if (password == nullptr)
+    return "Mot de passe Wi-Fi manquant";
+  if (password->empty())
+    return nullptr;  // an open network
+  bool hex = password->size() == 64;
+  for (char c : *password)
+    hex = hex && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
+  if (hex)
+    return nullptr;
+  if (password->size() < 8 || password->size() > 63 || !printable_ascii(*password))
+    return "Mot de passe Wi-Fi : de 8 à 63 caractères sans accents, ou vide pour un réseau ouvert";
+  return nullptr;
+}
+
+std::string wifi_json(const WifiInfo &w) {
+  std::string out = "{";
+  append_string(out, "name", w.name);
+  out += ",\"connected\":";
+  out += w.connected ? "true" : "false";
+  out += ',';
+  append_string(out, "ssid", w.ssid);
+  out += ',';
+  append_string(out, "ip", w.ip);
   out += '}';
   return out;
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Added 2026-12-27: the web API's parsing and JSON, without ESPHome. 2026-12-28: Auto.
+// Added 2026-12-27: the web API's parsing and JSON, without ESPHome. 2026-12-28: Auto. 2026-12-29: Wi-Fi.
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -110,11 +110,47 @@ int main() {
     assert(out.broker == cur.broker && out.prefix == cur.prefix);
   }
   // The password never reaches the page.
-  std::string j = mqtt_json(cur, true);
+  std::string j = mqtt_json(cur, true, false);
   assert(j == "{\"broker\":\"broker.lan\",\"port\":1883,\"username\":\"halo\",\"password_set\":true,"
-              "\"prefix\":\"benq/halo\",\"custom\":true}");
+              "\"prefix\":\"benq/halo\",\"custom\":true,\"firmware\":false}");
   assert(j.find("secret") == std::string::npos);
-  assert(mqtt_json(MqttValues{"b", 1, "", "", "p"}, false).find("\"password_set\":false") != std::string::npos);
+  assert(mqtt_json(MqttValues{"b", 1, "", "", "p"}, false, true).find("\"password_set\":false") != std::string::npos);
+  assert(mqtt_json(MqttValues{"b", 1, "", "", "p"}, false, true).find("\"firmware\":true") != std::string::npos);
+
+  // Wi-Fi: the network, then the password, as WPA2 takes them.
+  {
+    std::string ssid = "Maison", open_net = "", short_pw = "1234567", pw8 = "12345678";
+    std::string pw63(63, 'a'), pw64hex(64, 'F'), pw64(64, 'a'), pw65(65, 'a');
+    pw64[10] = 'g';  // 64 characters, not all hex
+    assert(check_wifi(&ssid, &open_net) == nullptr);  // an open network
+    assert(check_wifi(&ssid, &pw8) == nullptr);
+    assert(check_wifi(&ssid, &pw63) == nullptr);
+    assert(check_wifi(&ssid, &pw64hex) == nullptr);
+    assert(check_wifi(&ssid, &short_pw) != nullptr);
+    assert(check_wifi(&ssid, &pw64) != nullptr);
+    assert(check_wifi(&ssid, &pw65) != nullptr);
+    assert(check_wifi(&ssid, nullptr) != nullptr);
+    assert(check_wifi(nullptr, &pw8) != nullptr);
+    std::string accent = "motdepasse\xc3\xa9";  // é
+    assert(check_wifi(&ssid, &accent) != nullptr);
+    std::string empty = "", s32(32, 'x'), s33(33, 'x'), tab = "Mai\tson", utf8 = "Maison de S\xc3\xa9" "bastien";
+    assert(check_wifi(&empty, &pw8) != nullptr);
+    assert(check_wifi(&s32, &pw8) == nullptr);
+    assert(check_wifi(&s33, &pw8) != nullptr);
+    assert(check_wifi(&tab, &pw8) != nullptr);
+    assert(check_wifi(&utf8, &pw8) == nullptr);  // SSIDs may have accents: 32 bytes, not characters
+    std::string s31e = std::string(31, 'x') + "\xc3\xa9";  // 32 characters, 33 bytes
+    assert(check_wifi(&s31e, &pw8) != nullptr);
+    // The password never reaches the page; the network's name is escaped.
+    WifiInfo w;
+    w.name = "halo-bridge-a1b2c3";
+    w.connected = true;
+    w.ssid = "Le \"wifi\"";
+    w.ip = "192.0.2.51";
+    assert(wifi_json(w) == "{\"name\":\"halo-bridge-a1b2c3\",\"connected\":true,\"ssid\":\"Le \\\"wifi\\\"\","
+                           "\"ip\":\"192.0.2.51\"}");
+    assert(wifi_json(WifiInfo{"h", false, "", ""}) == "{\"name\":\"h\",\"connected\":false,\"ssid\":\"\",\"ip\":\"\"}");
+  }
 
   assert(result_json(nullptr) == "{\"ok\":true}");
   assert(result_json("Radio hors ligne") == "{\"ok\":false,\"error\":\"Radio hors ligne\"}");

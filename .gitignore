@@ -15,5 +15,6 @@ esphome/.gitignore
 # mqtt/: the C3 with MQTT (halo-bridge-mqtt)
 mqtt/secrets.yaml
 mqtt/.esphome/
+mqtt/.gitignore
 # Firmware images are built or downloaded, never committed.
 *.bin

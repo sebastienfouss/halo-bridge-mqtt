@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Modified 2026-12-29: the Wi-Fi network, the access point, and the OTA password. */
 #include "halo_web.h"
 
 #include <algorithm>
+#include <cinttypes>
+#include <cstdio>
 #include <cstring>
 
 #include <esp_http_server.h>
@@ -18,6 +21,9 @@
 #ifdef USE_WIFI
 #include "esphome/components/wifi/wifi_component.h"
 #endif
+#ifdef USE_CAPTIVE_PORTAL
+#include "esphome/components/captive_portal/captive_portal.h"
+#endif
 
 namespace esphome {
 namespace halo_web {
@@ -27,6 +33,7 @@ static const char *const TAG = "halo_web";
 static constexpr uint32_t STATE_EVERY_MS = 250;
 static constexpr uint32_t WAIT_MS = 1500;  // the page gives up after 3 s
 static constexpr uint32_t WAIT_STEP_MS = 10;
+static constexpr uint32_t REBOOT_DELAY_MS = 1000;  // lets the page's answer out first
 
 namespace {
 
@@ -80,9 +87,12 @@ const std::string *param(AsyncWebServerRequest *request, const char *name, std::
 
 void HaloWeb::setup() {
   this->load_password_();
+  this->update_ota_password_();
   this->mqtt_ = this->mqtt_settings_->values();
   this->mqtt_custom_ = this->mqtt_settings_->custom();
+  this->mqtt_firmware_ = this->mqtt_settings_->firmware_broker();
   this->state_ = this->read_state_();
+  this->wifi_ = this->read_wifi_();
   this->base_->set_auth_username(this->user_);
   this->base_->set_auth_password(this->password_);
   this->base_->init();
@@ -105,22 +115,73 @@ void HaloWeb::load_password_() {
   text_to(this->password_, password);
 }
 
+/* Added 2026-12-29. The access point's page has no password, and on a network it chose, the
+ * C3 would send its MQTT login in clear. So the access point only opens while the C3 hasn't
+ * reached its network since it started: with no network saved, or if it can't reach it. */
+void HaloWeb::close_access_point_() {
+#ifdef USE_WIFI
+  auto *wifi = wifi::global_wifi_component;
+  if (this->access_point_closed_ || wifi == nullptr || !wifi->is_connected())
+    return;
+  wifi->set_ap_timeout(0);  // 0: never
+  this->access_point_closed_ = true;
+  ESP_LOGI(TAG, "Connected: no access point until the next restart");
+#endif
+}
+
+/* Added 2026-12-29. admin is known to everyone: while the page still has it, a random
+ * password nobody knows refuses every update over the network. */
+void HaloWeb::update_ota_password_() {
+#ifdef USE_HALO_WEB_OTA
+  if (this->ota_ == nullptr)
+    return;
+  if (!this->using_default_) {
+    this->ota_->set_auth_password(this->password_);
+    return;
+  }
+  char locked[33];
+  for (int i = 0; i < 4; i++)
+    snprintf(locked + 8 * i, 9, "%08" PRIx32, random_uint32());
+  this->ota_->set_auth_password(locked);
+#endif
+}
+
+bool HaloWeb::canHandle(AsyncWebServerRequest *request) const {
+#ifdef USE_CAPTIVE_PORTAL
+  // When the access point opens after a failed start, its page comes after us in the
+  // list, and the first handler that says yes gets the request.
+  auto *portal = captive_portal::global_captive_portal;
+  if (portal != nullptr && portal->is_active() && request->method() == HTTP_GET)
+    return false;
+#endif
+  return true;
+}
+
 void HaloWeb::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Halo web page:\n"
                 "  Port: %u\n"
                 "  Page: %zu bytes gzipped\n"
-                "  Auth: %s, user %s, %s password",
+                "  Auth: %s, user %s, %s password\n"
+                "  OTA password: %s",
                 this->base_->get_port(), this->page_size_,
 #ifdef USE_WEBSERVER_AUTH_DIGEST
                 "digest",
 #else
                 "basic",
 #endif
-                this->user_, this->using_default_ ? "default" : "own");
+                this->user_, this->using_default_ ? "default" : "own",
+#ifdef USE_HALO_WEB_OTA
+                // locked: random until the page password changes
+                this->ota_ == nullptr ? "YAML" : this->using_default_ ? "locked" : "page"
+#else
+                "YAML"
+#endif
+  );
 }
 
 void HaloWeb::loop() {
+  this->close_access_point_();
   bool answered = false;
   {
     LockGuard guard{this->lock_};
@@ -134,8 +195,10 @@ void HaloWeb::loop() {
   if (answered || now - this->last_state_ >= STATE_EVERY_MS) {
     this->last_state_ = now;
     State s = this->read_state_();
+    WifiInfo w = this->read_wifi_();
     LockGuard guard{this->lock_};
     this->state_ = std::move(s);
+    this->wifi_ = std::move(w);
   }
 }
 
@@ -156,6 +219,12 @@ const char *HaloWeb::carry_out_() {
       return this->mqtt_settings_->save(&this->new_mqtt_);
     case KIND_MQTT_RESET:
       return this->mqtt_settings_->save(nullptr);
+    case KIND_WIFI: {
+      const char *error = this->save_wifi_(this->new_ssid_, this->new_password_);
+      std::fill(this->new_password_.begin(), this->new_password_.end(), '\0');
+      this->new_password_.clear();
+      return error;
+    }
   }
   return "Commande inconnue";
 }
@@ -198,8 +267,46 @@ const char *HaloWeb::save_password_(const std::string &password) {
     return "Impossible d'enregistrer le mot de passe";
   text_to(this->password_, password);  // the httpd task is parked in run_(): nobody is reading it
   this->using_default_ = false;
+  this->update_ota_password_();
   ESP_LOGI(TAG, "Page password changed");
   return nullptr;
+}
+
+/* Added 2026-12-29. ESPHome keeps the network in its preferences and uses it from the next
+ * start on. While connected it would stay on the old one: restart. If the new network
+ * can't be reached, the access point opens again (close_access_point_()). */
+const char *HaloWeb::save_wifi_(const std::string &ssid, const std::string &password) {
+#ifdef USE_WIFI
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi != nullptr) {
+    wifi->save_wifi_sta(ssid.c_str(), password.c_str());
+    ESP_LOGI(TAG, "Wi-Fi network saved, restarting");
+    this->set_timeout("reboot", REBOOT_DELAY_MS, []() { App.safe_reboot(); });
+    return nullptr;
+  }
+#endif
+  return "Ce firmware n'a pas de Wi-Fi";
+}
+
+WifiInfo HaloWeb::read_wifi_() {
+  WifiInfo w;
+  w.name = App.get_name();
+#ifdef USE_WIFI
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi != nullptr && wifi->is_connected()) {
+    w.connected = true;
+    char ssid[wifi::SSID_BUFFER_SIZE] = {};
+    w.ssid = wifi->wifi_ssid_to(ssid);
+    char ip[network::IP_ADDRESS_BUFFER_SIZE];
+    for (auto &address : wifi->get_ip_addresses()) {
+      if (address.is_ip4()) {
+        w.ip = address.str_to(ip);
+        break;
+      }
+    }
+  }
+#endif
+  return w;
 }
 
 State HaloWeb::read_state_() {
@@ -255,10 +362,11 @@ void HaloWeb::handleRequest(AsyncWebServerRequest *request) {
     }
     return send_json(request, nullptr, state_json(s));
   }
-  const bool known = url == "/api/set" || url == "/api/pair" || url == "/api/password" || url == "/api/mqtt";
+  const bool readable = url == "/api/mqtt" || url == "/api/wifi";
+  const bool known = readable || url == "/api/set" || url == "/api/pair" || url == "/api/password";
   if (!known)
     return send_result(request, "404 Not Found", "Adresse inconnue");
-  if (!post && !(get && url == "/api/mqtt"))
+  if (!post && !(get && readable))
     return send_result(request, "405 Method Not Allowed", "Utilise POST");
   if (post && !same_origin(request))
     return send_result(request, "403 Forbidden", "Requête venue d'un autre site : refusée");
@@ -283,9 +391,20 @@ void HaloWeb::handleRequest(AsyncWebServerRequest *request) {
         v = this->mqtt_;
         custom = this->mqtt_custom_;
       }
-      return send_json(request, nullptr, mqtt_json(v, custom));
+      return send_json(request, nullptr, mqtt_json(v, custom, this->mqtt_firmware_));
     }
     return this->handle_mqtt_(request);
+  }
+  if (url == "/api/wifi") {
+    if (get) {
+      WifiInfo w;
+      {
+        LockGuard guard{this->lock_};
+        w = this->wifi_;
+      }
+      return send_json(request, nullptr, wifi_json(w));
+    }
+    return this->handle_wifi_(request);
   }
   if (url == "/api/pair")
     return send_result(request, "409 Conflict", this->run_(KIND_PAIR));
@@ -332,8 +451,20 @@ void HaloWeb::handle_mqtt_(AsyncWebServerRequest *request) {
   send_result(request, "409 Conflict", this->run_(KIND_MQTT, {}, {}, next));
 }
 
+void HaloWeb::handle_wifi_(AsyncWebServerRequest *request) {
+  std::string ssid, password;
+  const std::string *s = param(request, "ssid", &ssid);
+  const std::string *p = param(request, "password", &password);
+  const char *error = check_wifi(s, p);
+  if (error == nullptr)
+    error = this->run_(KIND_WIFI, {}, password, {}, ssid);
+  std::fill(password.begin(), password.end(), '\0');
+  send_result(request, "400 Bad Request", error);
+}
+
 /* Hands the command to loop() and waits for its answer. One request at a time: httpd has a single task. */
-const char *HaloWeb::run_(Kind kind, const Command &cmd, const std::string &password, const MqttValues &mqtt) {
+const char *HaloWeb::run_(Kind kind, const Command &cmd, const std::string &password, const MqttValues &mqtt,
+                          const std::string &ssid) {
   {
     LockGuard guard{this->lock_};
     if (this->queued_)
@@ -342,6 +473,7 @@ const char *HaloWeb::run_(Kind kind, const Command &cmd, const std::string &pass
     this->cmd_ = cmd;
     this->new_password_ = password;
     this->new_mqtt_ = mqtt;
+    this->new_ssid_ = ssid;
     this->error_ = nullptr;
     this->done_ = false;
     this->queued_ = true;

@@ -193,6 +193,15 @@ ol.etapes li{display:list-item;border:0;padding:3px 0}
     <label class="champ"><span data-t="mdp2">Encore une fois</span><input type="password" id="mdp2" autocomplete="new-password" maxlength="64"></label>
     <div class="pile"><button class="principal" id="mdpGo" data-t="mdpGo">Enregistrer le mot de passe</button></div>
   </div>
+  <div class="bloc" id="wBloc">
+    <h2 data-t="wifi">Wi-Fi</h2>
+    <p id="wTexte">Chargement…</p>
+    <label class="champ"><span data-t="wSsid">Réseau (SSID)</span><input id="wSsid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
+    <label class="champ"><span data-t="wPass">Mot de passe Wi-Fi, vide pour un réseau ouvert</span><input type="password" id="wPass" autocomplete="new-password" maxlength="64"></label>
+    <p class="note" id="wNote"></p>
+    <div class="pile" id="wActions"><button class="principal" id="wGo" data-t="enregistrer">Enregistrer</button></div>
+    <div class="duo" id="wConfirme" hidden><button class="principal" id="wOui" data-t="mOui">Redémarrer le pont</button><button id="wNon" data-t="annuler">Annuler</button></div>
+  </div>
   <div class="bloc" id="mqttBloc">
     <h2 data-t="mqtt">Client MQTT</h2>
     <p id="mTexte">Chargement…</p>
@@ -299,6 +308,13 @@ fr:{
  mSansBroker:'Indique le broker.',mPrefixeKo:'Préfixe : lettres, chiffres, - _ . et /, sans / au début, à la fin ni doublé.',
  mPortKo:'Port : de 1 à 65535.',nMqtt:'réglages MQTT enregistrés',nMqttReset:'retour aux réglages MQTT du firmware',
  jRedemarrage:n=>`Pont : ${n}, redémarrage`,mOk:'Enregistré. Le pont redémarre.',jMqttKo:m=>'Réglages MQTT refusés : '+m,
+ mAucun:"MQTT coupé : indique ton broker pour l'activer.",mOff:'Couper MQTT',nMqttOff:'MQTT coupé',
+ wifi:'Wi-Fi',wSsid:'Réseau (SSID)',wPass:'Mot de passe Wi-Fi, vide pour un réseau ouvert',
+ wConnecte:(s,ip)=>`Connecté à « ${s} », adresse ${ip}.`,wDeconnecte:'Pas connecté au Wi-Fi.',
+ wNote:n=>`Enregistrer redémarre le pont sur ce réseau. S'il ne s'y connecte pas en 90 secondes, il ouvre son point d'accès « ${n} » : connecte-toi dessus pour corriger. Si son adresse change, la page est aussi à http://${n}.local.`,
+ wSansSsid:'Indique le réseau.',wPassKo:'Mot de passe Wi-Fi : de 8 à 64 caractères, ou vide pour un réseau ouvert.',
+ nWifi:s=>`réseau Wi-Fi « ${s} » enregistré`,wOk:n=>`Enregistré. Le pont redémarre sur ce réseau. Si son adresse change, ouvre http://${n}.local.`,
+ jWifiKo:m=>'Réseau Wi-Fi refusé : '+m,
 },
 en:{
  connexion:'Connecting…',demo:'Demo mode: no lamp is being controlled.',scene:'Side view: the lamp on the monitor, the desk and the wall',
@@ -361,6 +377,13 @@ en:{
  mSansBroker:'Enter the broker.',mPrefixeKo:'Prefix: letters, digits, - _ . and /, with no / at the start, at the end or doubled.',
  mPortKo:'Port: 1 to 65535.',nMqtt:'MQTT settings saved',nMqttReset:'back to the firmware MQTT settings',
  jRedemarrage:n=>`Bridge: ${n}, restarting`,mOk:'Saved. The bridge is restarting.',jMqttKo:m=>'MQTT settings refused: '+m,
+ mAucun:'MQTT is off: enter your broker to turn it on.',mOff:'Turn MQTT off',nMqttOff:'MQTT turned off',
+ wifi:'Wi-Fi',wSsid:'Network (SSID)',wPass:'Wi-Fi password, empty for an open network',
+ wConnecte:(s,ip)=>`Connected to “${s}”, address ${ip}.`,wDeconnecte:'Not connected to Wi-Fi.',
+ wNote:n=>`Saving restarts the bridge on this network. If it can't connect within 90 seconds, it opens its access point “${n}”: join it to fix the settings. If its address changes, the page is also at http://${n}.local.`,
+ wSansSsid:'Enter the network.',wPassKo:'Wi-Fi password: 8 to 64 characters, or empty for an open network.',
+ nWifi:s=>`Wi-Fi network “${s}” saved`,wOk:n=>`Saved. The bridge is restarting on this network. If its address changes, open http://${n}.local.`,
+ jWifiKo:m=>'Wi-Fi network refused: '+m,
 }};
 /* The C3 API answers in French; tests/check.sh checks every message it can send is here. */
 const ERREURS_EN={
@@ -398,6 +421,11 @@ const ERREURS_EN={
  "temperature doit être un entier de 2700 à 6500":"temperature must be a whole number from 2700 to 6500",
  "auto doit valoir 0 ou 1":"auto must be 0 or 1",
  "auto ne se combine ni avec brightness ni avec temperature":"auto can't be combined with brightness or temperature",
+ "Réseau Wi-Fi : de 1 à 32 octets":"Wi-Fi network: 1 to 32 bytes",
+ "Réseau Wi-Fi : pas de caractères invisibles":"Wi-Fi network: no invisible characters",
+ "Mot de passe Wi-Fi manquant":"Wi-Fi password missing",
+ "Mot de passe Wi-Fi : de 8 à 63 caractères sans accents, ou vide pour un réseau ouvert":"Wi-Fi password: 8 to 63 characters without accents, or empty for an open network",
+ "Ce firmware n'a pas de Wi-Fi":"This firmware has no Wi-Fi",
 };
 let L='fr';
 try{if(localStorage.getItem('halo-langue')==='en')L='en';}catch(e){}
@@ -417,7 +445,7 @@ function appliquerLangue(){
 }
 function choisirLangue(l){
   L=l;try{localStorage.setItem('halo-langue',l);}catch(e){}
-  appliquerLangue();textesMqtt();dessiner();
+  appliquerLangue();textesMqtt();textesWifi();dessiner();
   if(T&&!$('tEtape').hidden)afficherEtape();
   if(T&&!$('tFin').hidden)finir();
 }
@@ -425,7 +453,8 @@ document.querySelectorAll('[data-langue]').forEach(b=>b.onclick=()=>choisirLangu
 
 /* ---------- API ---------- */
 const sim={front:1,back:0,brightness:72,temperature:4000,auto:location.search.includes('auto'),radio:true,status:'ready',mqtt:true,rssi:-61,address:'1A2B3C4D',pairing:false,uptime:4210,user:'admin',default_password:location.search.includes('mdp')};
-const simMqtt={broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:false};
+const simMqtt={broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:true,firmware:false};
+const simWifi={name:'halo-bridge-a1b2c3',connected:true,ssid:'Maison',ip:'192.0.2.51'};
 async function lire(){
   if(DEMO){sim.uptime++;return {...sim,brightness:sim.front||sim.back?sim.brightness:0};}
   const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(2500)});
@@ -441,10 +470,11 @@ async function poster(chemin,params){
 function simuler(chemin,p){
   if(chemin==='/api/password'){sim.default_password=false;return;}
   if(chemin==='/api/mqtt'){
-    if(p.reset)Object.assign(simMqtt,{broker:'192.0.2.10',port:1883,username:'halo',password_set:true,prefix:'benq/halo',custom:false});
+    if(p.reset)Object.assign(simMqtt,{broker:'',port:1883,username:'',password_set:false,prefix:'benq/halo',custom:false});
     else Object.assign(simMqtt,{broker:p.broker,port:Number(p.port),username:p.username,prefix:p.prefix,custom:true},'password'in p?{password_set:!!p.password&&!!p.username}:{password_set:simMqtt.password_set&&!!p.username});
     return;
   }
+  if(chemin==='/api/wifi'){simWifi.ssid=p.ssid;return;}
   if(chemin==='/api/pair'){
     sim.pairing=true;sim.status="pairing: turn the remote's dial now";
     setTimeout(()=>{sim.pairing=false;sim.status='paired: 1A2B3C4D';},5000);return;
@@ -693,8 +723,12 @@ async function lireMqtt(){
 /* The last reading, kept so the texts can change language without reloading the fields. */
 let M=null, mErreur=null;
 function textesMqtt(){
-  $('mTexte').textContent=mErreur?raison(mErreur):M?t(M.custom?'mPerso':'mFirmware'):t('chargement');
-  if(M)$('mPass').placeholder=t(M.password_set?'inchange':'aucun');
+  $('mTexte').textContent=mErreur?raison(mErreur):M?t(M.custom?'mPerso':M.firmware?'mFirmware':'mAucun'):t('chargement');
+  if(M){
+    $('mPass').placeholder=t(M.password_set?'inchange':'aucun');
+    /* Without a broker in the firmware, going back to its values turns MQTT off. */
+    $('mReset').textContent=t(M.firmware?'mReset':'mOff');$('mReset').hidden=!M.custom;
+  }
 }
 async function chargerMqtt(){
   $('mConfirme').hidden=true;$('mActions').hidden=false;
@@ -716,13 +750,47 @@ $('mGo').onclick=()=>{
   if($('mPass').value)p.password=$('mPass').value;
   demanderMqtt(p,'nMqtt');
 };
-$('mReset').onclick=()=>demanderMqtt({reset:1},'nMqttReset');
+$('mReset').onclick=()=>demanderMqtt({reset:1},M&&!M.firmware?'nMqttOff':'nMqttReset');
 $('mNon').onclick=()=>{mDemande=null;chargerMqtt();};
 $('mOui').onclick=async()=>{
   const d=mDemande;if(!d)return;mDemande=null;
   try{await poster('/api/mqtt',d.params);noter(t('jRedemarrage',t(d.nom)));dire(t('mOk'));$('mPass').value='';}
   catch(e){const m=raison(e);dire(m);noter(t('jMqttKo',m),true);}
   setTimeout(chargerMqtt,DEMO?300:20000);$('mConfirme').hidden=true;$('mActions').hidden=false;
+};
+
+/* Added 2026-12-29: the Wi-Fi network. The password never comes back from the bridge. */
+async function lireWifi(){
+  if(DEMO)return {...simWifi};
+  const r=await fetch('/api/wifi',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||t('mIllisible'));
+  return j;
+}
+let W=null, wErreur=null;
+function textesWifi(){
+  $('wTexte').textContent=wErreur?raison(wErreur):W?(W.connected?t('wConnecte',W.ssid,W.ip):t('wDeconnecte')):t('chargement');
+  $('wNote').textContent=t('wNote',W?W.name:'halo-bridge');
+}
+async function chargerWifi(){
+  $('wConfirme').hidden=true;$('wActions').hidden=false;
+  try{const w=await lireWifi();$('wSsid').value=w.ssid;$('wPass').value='';W=w;wErreur=null;}
+  catch(e){wErreur=e;}
+  textesWifi();
+}
+$('wGo').onclick=()=>{
+  const pw=$('wPass').value;
+  if(!$('wSsid').value)return dire(t('wSansSsid'));
+  if(pw&&(pw.length<8||pw.length>64))return dire(t('wPassKo'));
+  $('wActions').hidden=true;$('wConfirme').hidden=false;
+};
+$('wNon').onclick=()=>chargerWifi();
+$('wOui').onclick=async()=>{
+  const ssid=$('wSsid').value,nom=W?W.name:'halo-bridge';
+  try{await poster('/api/wifi',{ssid,password:$('wPass').value});noter(t('jRedemarrage',t('nWifi',ssid)));dire(t('wOk',nom));$('wPass').value='';}
+  catch(e){const m=raison(e);dire(m);noter(t('jWifiKo',m),true);}
+  $('wConfirme').hidden=true;$('wActions').hidden=false;
+  setTimeout(chargerWifi,DEMO?300:20000);
 };
 
 /* ---------- Journal, messages, onglets ---------- */
@@ -737,7 +805,7 @@ function dire(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(m
 document.querySelectorAll('[data-va]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-va]').forEach(x=>x.setAttribute('aria-selected',x===b));
   document.querySelectorAll('[data-vue]').forEach(v=>v.hidden=v.dataset.vue!==b.dataset.va);
-  if(b.dataset.va==='reglages')chargerMqtt();
+  if(b.dataset.va==='reglages'){chargerWifi();chargerMqtt();}
   scrollTo(0,0);
 });
 $('demo').hidden=!DEMO;
