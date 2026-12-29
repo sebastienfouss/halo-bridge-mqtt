@@ -35,8 +35,17 @@ wiring or firmware.
 
 The S3 got no acknowledgement from the lamp after `max_attempts` tries (5 by
 default). The bridge then shows what the lamp last confirmed. If part of the
-lamp's state is unknown, the S3 asks the lamp again once it's idle. Possible
-causes:
+lamp's state is unknown, the S3 asks the lamp again once it's idle.
+
+Since mqtt-v2.0.0, the S3 also reads the lamp every minute when nothing has
+been sent for a minute (by the bridge or the remote). Two reads in a row with
+no answer give this status, with no command; the next read the lamp answers
+brings back `ready`. After a miss, it tries again 30 s later, then twice as
+late each time, up to 10 minutes. On our bench, with the lamp unplugged, the
+status changed about 40 s later; plugged back in, `ready` came at the next try.
+The reads change nothing on the lamp, Auto included.
+
+Possible causes:
 - the lamp has no power;
 - it is out of range: raise `gain` and `retry_gain` under `halo_bridge:` (0 to
   10, defaults 4 and 6);
@@ -150,6 +159,9 @@ reading the old prefix sees the bridge offline. Point it at the new prefix.
 | What you see | Why | What to do |
 |---|---|---|
 | "Bridge unreachable" | The page can't reach the C3; it asks once a second. | Check that the C3 is on Wi-Fi, and its IP address. |
+| "Bridge unreachable" for a few seconds when you reopen the page | The browser is asking for the password: until you log in, the page's reads fail. | Nothing: it goes once you're logged in. |
+| The bridge is no longer on your network, a `halo-bridge-…` network shows up | The C3 couldn't reach its saved network 90 s after a start (new router, wrong password saved). | Join that network and save the right one ([web page](web-ui.md#the-bridges-own-wi-fi-network)). |
+| The Log tab is nearly empty | The C3 restarted: its log lives in its memory. The first line says why. | Nothing; see [Log](web-ui.md#log). |
 | A login prompt (`401`) | The page needs its user and password (digest authentication). | `admin` / `admin` until you change it. |
 | `403`: change the default password first | The default password is still in use. | Choose a new one in the page. |
 | `403`: request from another site | A command came from a page served by another host. | Open the page from the bridge itself. |
@@ -184,6 +196,11 @@ about 30 s, then try again. Keep a single tab open on the bridge.
   [installation](installation.md#6-problems-we-actually-hit).
 - **A slow OTA**: with a weak signal, one upload took 198 s instead of
   11.5 s. Leave it running.
+- **`Authentication invalid. Is the password correct?`** on `esphome upload`:
+  since mqtt-v2.0.0, the C3 takes the page's password; give it with
+  `-s ota_password` ([installation](installation.md#updates-over-wi-fi-ota)).
+  The first update from mqtt-v1.2.0 or earlier still takes the old one
+  ([upgrading](installation.md#upgrading-from-mqtt-v120-or-earlier)).
 - **`esphome upload` fails with `Connection reset by peer`**: close the
   bridge's page everywhere first (see
   [above](#page-or-ota-refused-while-ping-and-mqtt-work)).

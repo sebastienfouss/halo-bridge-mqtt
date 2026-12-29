@@ -39,17 +39,19 @@ changement dans le [CHANGELOG](CHANGELOG.md) (en anglais).
 | Émission d'un état (S3) | une trame | comme la télécommande : deux réveils après un repos, puis 3 copies espacées de 100 ms, chacune avec un nouveau PID |
 | Réponses de la lampe avec données (ACK) | comptées comme manquantes | acceptées, et lues |
 | État après un redémarrage ou une coupure de courant | affiché éteint ou inconnu jusqu'à la prochaine commande ou un tour de télécommande | lu à la lampe : le premier état publié est le vrai |
+| Lampe débranchée ou hors de portée | remarqué à la commande suivante | lue chaque minute au repos : le statut dit « La lampe n'a pas répondu » sans aucune commande (environ 40 s après l'avoir débranchée), « Prêt » dès qu'elle répond de nouveau |
 | Niveaux après le bouton Favori de la télécommande | inconnus jusqu'à la prochaine commande ou un tour de molette | lus à la lampe quand la télécommande se tait depuis 5 s |
 | Auto | non suivi | lu à la lampe, affiché sur la page et dans `auto/state` ; lancé ou arrêté par le bouton Auto de la page ou `auto/set` |
 | Allumer sur d'autres zones | s'allumait sur les zones mémorisées | les nouvelles zones sont réglées pendant que la lampe est encore éteinte : pas de clignotement |
 | Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client ; états retenus, `-1` si inconnu |
-| Page web | aucune | pilotage, test guidé, état, journal et réglages, en français et en anglais, derrière une authentification Digest |
-| Réglages | dans le YAML, puis reflasher | broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web, sans reflasher |
+| Page web | aucune | pilotage, test guidé, état, journal et réglages, en français et en anglais, derrière une authentification Digest ; le journal est gardé par le pont (ses 50 dernières entrées) |
+| Image du C3 | compilée avec ton Wi-Fi, tes clés et tes mots de passe (`secrets.yaml`) | ne contient aucun secret, donc la même image pour tous les ponts : le Wi-Fi depuis le réseau du pont, le reste depuis la page ; les mises à jour par le Wi-Fi prennent le mot de passe de la page |
+| Réglages | dans le YAML, puis reflasher | réseau Wi-Fi, broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web, sans reflasher |
 | Appairage | bouton Home Assistant | bouton de la page ou sujet `pair` |
 | Niveaux renvoyés | — | l'état reprend le niveau envoyé (3400 K reste 3400) |
 | Tests et CI | tests sur PC, compilation du C3 | aussi les tests des composants du C3, la compilation du C3 MQTT et celle du S3 au commit ESP-IDF imposé |
 
-<img src="docs/screenshots/control-fr.png" alt="L'onglet Piloter de la page web du pont, en mode démo, lampe en Auto" width="320"> <img src="docs/screenshots/settings-fr.png" alt="L'onglet Réglages : appairage, client MQTT, mot de passe et langue" width="320">
+<img src="docs/screenshots/control-fr.png" alt="L'onglet Piloter de la page web du pont, en mode démo, lampe en Auto" width="320"> <img src="docs/screenshots/settings-fr.png" alt="L'onglet Réglages : appairage, mot de passe, Wi-Fi, client MQTT et langue" width="320">
 
 ## Matériel
 
@@ -83,6 +85,12 @@ Testé sous macOS (Apple silicon) seulement ; ni Linux ni Windows n'ont été
 essayés. Les étapes complètes, les versions et les pièges sont dans
 [docs/installation.md](docs/installation.md).
 
+**Sans rien compiler :** à partir de mqtt-v2.0.0, chaque
+[release](https://github.com/sebastienfouss/halo-bridge-mqtt/releases) a
+une image pour chaque carte, à écrire avec esptool
+([comment](docs/installation.md#the-release-images)). Passe ensuite à
+l'étape 4.
+
 1. **Récupère le code.**
 
    ```sh
@@ -111,20 +119,27 @@ essayés. Les étapes complètes, les versions et les pièges sont dans
 
    ```sh
    cd mqtt
-   cp secrets.example.yaml secrets.yaml   # Wi-Fi, broker MQTT, mot de passe OTA
    esphome config halo-mqtt.yaml
    esphome run halo-mqtt.yaml --device PORT
    ```
 
-   Les mises à jour suivantes passent par le Wi-Fi :
-   `esphome upload halo-mqtt.yaml --device <adresse du C3>`, avec tous les
-   onglets de la page fermés.
+   L'image ne contient aucun secret. Les mises à jour suivantes passent par le
+   Wi-Fi, avec le mot de passe de la page et tous ses onglets fermés
+   ([OTA](docs/installation.md#updates-over-wi-fi-ota), en anglais).
 
-4. **Premier démarrage.** Ouvre `http://<adresse du C3>/`, connecte-toi avec
-   `admin` / `admin` et choisis un nouveau mot de passe. Puis, dans
-   **Réglages** : appaire la télécommande ([appairage](docs/pairing.md)),
-   vérifie le client MQTT et le préfixe des sujets (`benq/halo` par défaut),
+4. **Premier démarrage.** Le pont ouvre son propre réseau Wi-Fi,
+   `halo-bridge-` suivi de 6 caractères. Connecte-toi dessus avec un
+   téléphone : une page s'ouvre, où tu choisis le réseau de la maison et
+   entres son mot de passe. Ouvre ensuite `http://halo-bridge-xxxxxx.local/`
+   (ou l'adresse que ta box donne au pont), connecte-toi avec `admin` /
+   `admin` et choisis un nouveau mot de passe. Dans **Réglages** : appaire la
+   télécommande ([appairage](docs/pairing.md)), indique le broker MQTT (MQTT
+   reste coupé jusque-là) et le préfixe des sujets (`benq/halo` par défaut),
    et choisis la langue.
+
+   Tu viens de mqtt-v1.2.0 ou d'avant ? Voir la
+   [mise à jour](docs/installation.md#upgrading-from-mqtt-v120-or-earlier)
+   (en anglais).
 
 ## MQTT
 
@@ -158,7 +173,8 @@ aucune configuration de Miniserver n'a été testée pour l'écrire.
 
 Cinq onglets : **Piloter**, **Tester** (le test guidé en 10 étapes, avec un
 rapport à copier), **Pont** (lampe appairée, radio, MQTT, signal Wi-Fi,
-durée de fonctionnement), **Journal** et **Réglages**. En français par défaut, en anglais
+durée de fonctionnement), **Journal** (gardé par le pont, vidé quand il
+redémarre) et **Réglages**. En français par défaut, en anglais
 depuis Réglages, choix gardé par navigateur. Un mode démo (`?demo`)
 fonctionne sans pont. Détails et API HTTP : [docs/web-ui.md](docs/web-ui.md)
 et [docs/api.md](docs/api.md).

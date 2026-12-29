@@ -22,11 +22,24 @@ own. Read this before you install it.
   user and password, and every topic, cross your network unencrypted. Anyone
   who can publish under the prefix controls the lamp: give the bridge its own
   broker account and use your broker's access rules if it has them.
-- **OTA updates** are protected by `ota_password` from `secrets.yaml`. Anyone
-  on your network who knows it can flash any firmware on the C3. Choose a
-  long, unique one.
-- **`secrets.yaml`** holds your Wi-Fi, MQTT and OTA passwords. It is listed
-  in `.gitignore`: never commit it, never paste it in an issue.
+- **OTA updates** take the page's password (since mqtt-v2.0.0). Anyone on
+  your network who knows it can flash any firmware on the C3: choose a long,
+  unique one. While the page still has `admin`, the C3 refuses every update
+  over Wi-Fi.
+- **The firmware image holds no secret** (since mqtt-v2.0.0): the Wi-Fi
+  password, the MQTT settings and the page's password are saved in the C3's
+  flash, not built in. Anyone who can read the C3's flash over USB can read
+  them.
+- **The bridge's own Wi-Fi network has no password.** The C3 opens it on its
+  first start, and when it can't reach its saved network 90 s after a start;
+  never once connected, until its next start. While it is open, anyone in
+  Wi-Fi range can join it and save another network on the bridge, with no
+  login, as with ESPHome's own captive portal. The C3 would then join that
+  network, and give its MQTT user and password, in clear, to whatever
+  answers at the broker's address there. Watch the bridge until it is on your network, and look at **Settings
+  → Wi-Fi** if it ever restarts on its own.
+- **`secrets.yaml`** is no longer read by `halo-mqtt.yaml`. If you keep one
+  for your own builds, never commit it and never paste it in an issue.
 - **The radio link is not secured.** The lamp and its remote use an
   unencrypted 2.4 GHz protocol. The bridge learns the lamp's address just by
   listening to the remote, so any similar device in radio range can do the

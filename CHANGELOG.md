@@ -4,7 +4,93 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
-## Unreleased
+## mqtt-v2.0.0 (2026-12-29)
+
+**Upgrading from mqtt-v1.2.0 or earlier takes a few steps:** the C3 forgets
+its Wi-Fi and, if it came from `secrets.yaml`, its MQTT broker, and updates
+over Wi-Fi now take the page's password. See
+[upgrading](docs/installation.md#upgrading-from-mqtt-v120-or-earlier).
+
+### Images to flash, with no toolchain (2026-12-29)
+
+- The release has two images, each written at 0x0 with esptool:
+  `halo-bridge-s3.bin` and `halo-bridge-c3.factory.bin`. Their SHA-256 sums
+  are in the release notes. Steps: [the release images](docs/installation.md#the-release-images).
+- Tested on our S3 Super Mini and XIAO ESP32C3: both boards erased, both
+  images written, then the whole first start, up to driving the lamp. The
+  C3 image was then rebuilt for the fix below, and written without erasing:
+  the C3 kept its settings and drove the lamp.
+
+### C3: one image for every bridge; Wi-Fi from its own network (2026-12-29)
+
+- **No secret in the image.** `halo-mqtt.yaml` no longer reads
+  `secrets.yaml`, and `secrets.example.yaml` is gone. CI checks the
+  configuration with no secrets file.
+- **The bridge's own Wi-Fi network.** With no network saved, the C3 opens
+  the network `halo-bridge-xxxxxx`, with no password. It also opens it when
+  it can't reach its network 90 s after a start, and never again once
+  connected, until the next start. A phone that joins it gets a page in the
+  bridge's style, in French or English, that lists the networks and saves
+  one through ESPHome's captive portal. Each bridge has its own name and
+  `<name>.local` (`name_add_mac_suffix`).
+- **Settings → Wi-Fi** shows the network and the address, and saves another
+  one, then restarts. `GET` and `POST /api/wifi`.
+- **MQTT stays off until the page saves a broker**; **Turn MQTT off** goes
+  back to that. `GET /api/mqtt` gains `firmware`.
+- **Updates over Wi-Fi take the page's password**, and are refused while it
+  is still `admin`. `esphome upload` gets it with
+  `-s ota_password "$PW"`: the `ota_password` substitution is empty in the
+  image.
+- Tested on the XIAO ESP32C3: the upgrade from mqtt-v1.2.0, the first start
+  through its own network, a wrong Wi-Fi password saved from Settings (its
+  network came back, and the right password fixed it from the phone), the old
+  OTA password refused and the page's accepted.
+- Files: `mqtt/halo-mqtt.yaml`, `mqtt/components/halo_web/`,
+  `mqtt/components/halo_mqtt/`, `mqtt/web/index.html`, `mqtt/web/setup.html`,
+  `mqtt/tests/`, `.github/workflows/`.
+
+### C3: the bridge keeps its log (2026-12-29)
+
+- The log was the page's: a reload emptied it, and it saw nothing while the
+  page was closed. The C3 now keeps its last 50 entries in memory
+  (`GET /api/journal`, `journal` in `/api/state`): why it started, the
+  commands from the page or MQTT and why one was refused, pairing, the
+  zones (with "(remote)"), the remote's levels (one turn of the dial, one
+  line), Auto, the bridge's status, Wi-Fi and MQTT. A restart of the C3
+  empties it.
+- The page merges it with its own notes (the guided test, a bridge it can't
+  reach). `mqtt/tests/check.sh` checks that the refusals the page leaves to
+  the bridge are ones the bridge sends.
+- Tested on the XIAO ESP32C3: the log was still there after reopening the
+  page, and a turn of the dial gave one line.
+- Files: `mqtt/components/halo_web/`, `mqtt/components/halo_bridge/`,
+  `mqtt/components/halo_mqtt/`, `mqtt/web/index.html`,
+  `mqtt/tests/web_check.cpp`, `mqtt/tests/check.sh`.
+
+### S3: reads the lamp every minute when idle (2026-12-29)
+
+- Before, a lamp that stopped answering showed only at the next command,
+  and "lamp didn't answer" stayed until a command went through. Now, with
+  everything known, the S3 asks the lamp once nothing went on the air for a
+  minute, the remote included: the remote's own read, which changes nothing
+  on the lamp. Two rounds with no answer: "lamp didn't answer", with no
+  command. The next round it answers: "ready". After a miss, it asks again
+  30 s later, doubling up to 10 minutes.
+- The C3 needs no change for this, and the S3-C3 protocol is unchanged
+  (version 1).
+- Tested on the lamp: no visible change while it was read every minute, Auto
+  included; unplugged, the status said "lamp didn't answer" about 40 s
+  later; plugged back in, "ready" at the next try.
+- Files: `lib/link/`, `s3/components/radio/src/radio.c`,
+  `s3/components/bridge/src/bridge.c`, `test/test_link.c`.
+
+### C3 page: Wi-Fi block hidden during the forced password change (2026-12-29)
+
+Found while redoing the screenshots.
+
+- While the page still used `admin`, Settings showed the Wi-Fi block stuck on
+  "Chargement…" (its API answers `403` until then). It is hidden now, like
+  the MQTT block. `mqtt/tests/check.sh` checks every block of Settings.
 
 ### Docs: the Seeed XIAO ESP32C3 is tested (2026-12-28)
 

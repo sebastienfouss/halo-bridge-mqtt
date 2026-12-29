@@ -14,7 +14,8 @@ curl asks for the page password, so it doesn't stay in your shell history.
   [SECURITY.md](../SECURITY.md)). The user name is `admin` unless the YAML sets
   `username:`. Without valid credentials the answer is `401 Unauthorized`.
 - **Default password:** while the page still uses its default password
-  (`admin`, unless the YAML sets `password:`), only `GET /`, `GET /api/state` and `POST /api/password` work.
+  (`admin`, unless the YAML sets `password:`), only `GET /`, `GET /api/state`,
+  `GET /api/journal` and `POST /api/password` work.
   Every other `/api/` call answers `403`, with the message "Change d'abord le
   mot de passe par défaut de la page".
 - **Parameters:** send them as a form body (`application/x-www-form-urlencoded`,
@@ -30,7 +31,7 @@ curl asks for the page password, so it doesn't stay in your shell history.
   command not handled in time, gets a `409` and nothing is done.
 - **Answers** are JSON, with `Cache-Control: no-store`. A command answers
   `200 {"ok":true}` or an error status with `{"ok":false,"error":"…"}`.
-- **Messages** are in French in the firmware. The page translates all 31 of
+- **Messages** are in French in the firmware. The page translates all 39 of
   them; the English versions are in [the table below](#error-messages).
 
 ## `GET /api/state`
@@ -43,7 +44,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 ```
 
 ```json
-{"front":1,"back":0,"brightness":72,"temperature":4000,"auto":false,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false}
+{"front":1,"back":0,"brightness":72,"temperature":4000,"auto":false,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false,"journal":7}
 ```
 
 | Field | Type | Meaning |
@@ -61,6 +62,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 | `uptime` | number | Seconds since the C3 started |
 | `user` | string | The page's user name |
 | `default_password` | boolean | The page still uses its default password |
+| `journal` | number | The log's version: it moves whenever the log changes, so the page reloads `GET /api/journal` only then (added 2026-12-29) |
 
 The levels follow the same rules as MQTT: `-1` cases and the values that come
 back are described in [MQTT](mqtt.md#what--1-means).
@@ -120,14 +122,15 @@ HTTP: see [SECURITY.md](../SECURITY.md).
 The MQTT settings in use since the C3 started.
 
 ```json
-{"broker":"192.0.2.10","port":1883,"username":"halo","password_set":true,"prefix":"benq/halo","custom":false}
+{"broker":"192.0.2.10","port":1883,"username":"halo","password_set":true,"prefix":"benq/halo","custom":true,"firmware":false}
 ```
 
 | Field | Meaning |
 |---|---|
-| `broker`, `port`, `username`, `prefix` | The connection and the topic prefix |
+| `broker`, `port`, `username`, `prefix` | The connection and the topic prefix; `broker` is `""` while MQTT is off |
 | `password_set` | An MQTT password is set. The password itself is never sent. |
 | `custom` | `true`: settings saved from the page; `false`: the firmware's (`halo-mqtt.yaml`) |
+| `firmware` | The firmware has a broker of its own. `halo-mqtt.yaml` has none: MQTT is off until the page saves one (added 2026-12-29) |
 
 ## `POST /api/mqtt`
 
@@ -141,7 +144,7 @@ Saves new MQTT settings in the C3's flash. On success the C3 restarts about
 | `username` | no | At most 64 printable ASCII characters. Left out: unchanged. Empty: anonymous connection, which also clears the password. |
 | `password` | no | At most 64 printable ASCII characters. Left out: unchanged. |
 | `prefix` | no | Letters, digits, `-`, `_`, `.` and `/`, with no `/` at the start, at the end or doubled, at most 64 characters. Left out: unchanged. |
-| `reset` | no | `1`: forget the saved settings and go back to the firmware's. The other parameters are then ignored. |
+| `reset` | no | `1`: forget the saved settings and go back to the firmware's, so MQTT off when the firmware has no broker. The other parameters are then ignored. |
 
 If the prefix changes while the C3 is connected, it first deletes its retained
 states under the old prefix. `available` stays at `0` there.
@@ -150,6 +153,67 @@ states under the old prefix. `available` stays at `0` there.
 curl --digest -u admin -d broker=192.0.2.10 -d port=1883 -d prefix=home/halo http://192.0.2.20/api/mqtt
 curl --digest -u admin -d reset=1 http://192.0.2.20/api/mqtt
 ```
+
+## `GET /api/wifi`
+
+Added 2026-12-29. The C3's name and the network it is on. The network's
+password is never sent.
+
+```json
+{"name":"halo-bridge-a1b2c3","connected":true,"ssid":"Home","ip":"192.0.2.20"}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | The C3's name: its own network's name, and `<name>.local` |
+| `connected` | Connected to a Wi-Fi network |
+| `ssid`, `ip` | That network and the C3's IPv4 address; `""` while not connected |
+
+## `POST /api/wifi`
+
+Added 2026-12-29. Saves a Wi-Fi network in the C3's flash, then restarts the
+C3 about 1 s after answering: ESPHome would otherwise stay on the network it
+is on. If the C3 can't connect within 90 s after that start, it opens its own
+network ([web page](web-ui.md#the-bridges-own-wi-fi-network)).
+
+| Parameter | Required | Values |
+|---|---|---|
+| `ssid` | yes | 1 to 32 bytes, no control characters |
+| `password` | yes | 8 to 63 printable ASCII characters, 64 hex digits, or empty for an open network |
+
+Every error of this call answers `400`, the two "busy" messages included
+(`409` on the other calls).
+
+```sh
+read -rs PW
+curl --digest -u admin --data-urlencode ssid=Home --data-urlencode "password=$PW" http://192.0.2.20/api/wifi
+unset PW
+```
+
+## `GET /api/journal`
+
+Added 2026-12-29. The bridge's log, which the page shows in its Log tab: its
+last 50 entries, oldest first, in the C3's memory. A restart of the C3 empties
+it.
+
+```json
+{"now":4210,"version":7,"entries":[{"t":0,"k":"start","reason":"power"},{"t":4,"k":"wifi","up":true},{"t":3650,"k":"cmd","src":"mqtt","temperature":4000,"ok":true}]}
+```
+
+`now` and each entry's `t` count seconds since the C3 started; `version`
+is the one in `GET /api/state`. Each entry has a kind `k`:
+
+| `k` | Fields | Meaning |
+|---|---|---|
+| `start` | `reason`: `power`, `restart`, `crash`, `watchdog`, `brownout`, `reset` or `other` | Why the C3 started; `restart` is a restart by software (an update, saved settings) |
+| `cmd` | `src`: `web` or `mqtt`; the fields sent (`front`, `back`, `brightness`, `temperature`, `auto`); `ok`; `error` when refused | A command that reached the bridge. One slider dragged within 3 s gives one entry. |
+| `pair` | `src`, `ok`, `error` when refused | Pairing started |
+| `zones` | `front`, `back`: `0` or `1`; `remote` | The zones changed; `remote`: the remote changed them |
+| `level` | `brightness` (%) or `temperature` (K) | The remote changed a level; one turn of the dial within 3 s gives one entry |
+| `auto` | `on` | Auto started or ended |
+| `status` | `status`: a [status text](mqtt.md#radiostatus-texts) | The bridge's status changed |
+| `wifi`, `mqtt` | `up` | Connected, or the connection dropped |
+| `password` | — | The page's password changed |
 
 ## Status codes
 
@@ -160,7 +224,7 @@ curl --digest -u admin -d reset=1 http://192.0.2.20/api/mqtt
 | `401` | Missing or wrong credentials |
 | `403` | `Origin` from another site, or the default password is still in use |
 | `404` | Unknown URL |
-| `405` | Wrong method: `/`, `/index.html` and `/api/state` take GET; `/api/set`, `/api/pair` and `/api/password` take POST; `/api/mqtt` takes both |
+| `405` | Wrong method: `/`, `/index.html`, `/api/state` and `/api/journal` take GET; `/api/set`, `/api/pair` and `/api/password` take POST; `/api/mqtt` and `/api/wifi` take both |
 | `409` | The bridge could not carry out the command (the radio, the lamp, pairing, already busy, too slow, or the flash) |
 | `411` | POST without `Content-Length` |
 
@@ -197,6 +261,11 @@ curl --digest -u admin -d reset=1 http://192.0.2.20/api/mqtt
 | 409 | Allume une zone avant de lancer Auto | Turn a zone on before starting Auto |
 | 409 | Commande refusée par le pont | Command refused by the bridge |
 | 409 | Radio hors ligne : appairage impossible | Radio offline: can't pair |
+| 400 | Réseau Wi-Fi : de 1 à 32 octets | Wi-Fi network: 1 to 32 bytes |
+| 400 | Réseau Wi-Fi : pas de caractères invisibles | Wi-Fi network: no invisible characters |
+| 400 | Mot de passe Wi-Fi manquant | Wi-Fi password missing |
+| 400 | Mot de passe Wi-Fi : de 8 à 63 caractères sans accents, ou vide pour un réseau ouvert | Wi-Fi password: 8 to 63 characters without accents, or empty for an open network |
+| 400 | Ce firmware n'a pas de Wi-Fi | This firmware has no Wi-Fi |
 | 409 | Le pont traite déjà une commande, réessaie | The bridge is already handling a command, try again |
 | 409 | Le pont n'a pas traité la commande à temps : rien n'a été fait | The bridge didn't handle the command in time: nothing was done |
 | 409 | Impossible d'enregistrer le mot de passe | Couldn't save the password |

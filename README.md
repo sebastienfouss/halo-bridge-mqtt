@@ -37,17 +37,19 @@ bench results are in [docs/protocol.md](docs/protocol.md), each change in the
 | Sending a state (S3) | one frame | like the remote: two wake-ups after a rest, then 3 copies 100 ms apart, each with a new PID |
 | The lamp's ACKs that carry data | counted as missing | accepted, and read |
 | State after a restart or power cut | shown off or unknown until the next command or a turn of the remote | read from the lamp: the first state published is the real one |
+| Lamp unplugged or out of range | noticed at the next command | read every minute when idle: the status says "lamp didn't answer" with no command (about 40 s after we unplugged it), "ready" once it answers again |
 | Levels after the remote's favourite button | unknown until the next command or a turn of the dial | read from the lamp once the remote has been quiet for 5 s |
 | Auto | not tracked | read from the lamp, shown on the page and in `auto/state`; started or ended with the page's Auto button or `auto/set` |
 | Turning on with other zones | came on with the zones it remembered | the new zones are set while the lamp is still off: no flash |
 | Integration | Home Assistant API (ESPHome) | MQTT, any broker and client; retained states, `-1` when unknown |
-| Web page | none | control, guided test, status, log and settings, in French and English, behind Digest authentication |
-| Settings | in the YAML, then reflash | broker, port, user, password, topic prefix and page password from the web page, without reflashing |
+| Web page | none | control, guided test, status, log and settings, in French and English, behind Digest authentication; the log is kept by the bridge (its last 50 entries) |
+| C3 image | built with your Wi-Fi, keys and passwords (`secrets.yaml`) | holds no secret, so one image fits every bridge: the Wi-Fi from the bridge's own network, the rest from the page; updates over Wi-Fi take the page's password |
+| Settings | in the YAML, then reflash | Wi-Fi network, broker, port, user, password, topic prefix and page password from the web page, without reflashing |
 | Pairing | Home Assistant button | page button or the `pair` topic |
 | Levels sent back | — | a state echoes the level that was sent (3400 K stays 3400) |
 | Tests and CI | host tests, C3 build | also the C3 component tests, the MQTT C3 build, and the S3 build at the pinned ESP-IDF commit |
 
-<img src="docs/screenshots/control-en.png" alt="The Control tab of the bridge's web page, in demo mode, with the lamp in Auto" width="320"> <img src="docs/screenshots/settings-en.png" alt="The Settings tab: pairing, MQTT client, password and language" width="320">
+<img src="docs/screenshots/control-en.png" alt="The Control tab of the bridge's web page, in demo mode, with the lamp in Auto" width="320"> <img src="docs/screenshots/settings-en.png" alt="The Settings tab: pairing, password, Wi-Fi, MQTT client and language" width="320">
 
 ## Hardware
 
@@ -80,6 +82,11 @@ board powers the other through the 5V wire. Diagram and details:
 Tested on macOS (Apple silicon) only; Linux and Windows were not tried. The
 full steps, versions and pitfalls are in [docs/installation.md](docs/installation.md).
 
+**Without building anything:** from mqtt-v2.0.0 on, each
+[release](https://github.com/sebastienfouss/halo-bridge-mqtt/releases) has
+an image for each board, written with esptool
+([how](docs/installation.md#the-release-images)). Then go to step 4.
+
 1. **Get the code.**
 
    ```sh
@@ -108,18 +115,25 @@ full steps, versions and pitfalls are in [docs/installation.md](docs/installatio
 
    ```sh
    cd mqtt
-   cp secrets.example.yaml secrets.yaml   # Wi-Fi, MQTT broker, OTA password
    esphome config halo-mqtt.yaml
    esphome run halo-mqtt.yaml --device PORT
    ```
 
-   Later updates go over Wi-Fi: `esphome upload halo-mqtt.yaml --device <C3 address>`,
-   with every tab of the page closed.
+   The image holds no secret. Later updates go over Wi-Fi, with the page's
+   password and every tab of the page closed
+   ([OTA](docs/installation.md#updates-over-wi-fi-ota)).
 
-4. **First start.** Open `http://<C3 address>/`, log in with `admin` /
-   `admin` and choose a new password. Then, in **Settings**: pair the remote
-   ([pairing](docs/pairing.md)), check the MQTT client and the topic prefix
-   (`benq/halo` by default), and pick the language.
+4. **First start.** The bridge opens its own Wi-Fi network, `halo-bridge-`
+   and 6 characters. Join it with a phone: a page opens, where you pick your
+   home network and enter its password. Then open
+   `http://halo-bridge-xxxxxx.local/` (or the address your router gives the
+   bridge), log in with `admin` / `admin` and choose a new password. In
+   **Settings**: pair the remote ([pairing](docs/pairing.md)), enter the MQTT
+   broker (MQTT stays off until then) and the topic prefix (`benq/halo` by
+   default), and pick the language.
+
+   Coming from mqtt-v1.2.0 or earlier? See
+   [upgrading](docs/installation.md#upgrading-from-mqtt-v120-or-earlier).
 
 ## MQTT
 
@@ -152,9 +166,10 @@ configuration was tested while writing it.
 ## Web page
 
 Five tabs: **Control**, **Test** (the guided 10-step test, with a report to
-copy), **Bridge** (paired lamp, radio, MQTT, Wi-Fi signal, uptime), **Log** and
-**Settings**. French by default, English in Settings, kept per browser. A
-demo mode (`?demo`) runs without a bridge. Details and the HTTP API are in
+copy), **Bridge** (paired lamp, radio, MQTT, Wi-Fi signal, uptime), **Log**
+(kept by the bridge, emptied when it restarts) and **Settings**. French by
+default, English in Settings, kept per browser. A demo mode (`?demo`) runs
+without a bridge. Details and the HTTP API are in
 [docs/web-ui.md](docs/web-ui.md) and [docs/api.md](docs/api.md).
 
 The page and MQTT are not encrypted: keep the bridge on your home network and

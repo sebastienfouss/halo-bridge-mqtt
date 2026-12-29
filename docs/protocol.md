@@ -346,6 +346,14 @@ sequenceDiagram
   CONFIG again (a C3 restart).
 - If something is still unknown, it asks again 30 s later, the wait doubling
   up to 10 minutes (`QUERY_RETRY_MS`, `HALO_LINK_QUERY_CAP_MS`).
+- Since mqtt-v2.0.0 it also asks every minute when everything is known and
+  nothing went on the air for a minute, the remote included (`poll_ms`), so a
+  lamp that stops answering shows with no command. A round the lamp ACKs
+  none of stops after its first frame's tries. Two such rounds in a row:
+  SILENT, which the C3 shows as `lamp didn't answer`. The next round the lamp
+  ACKs: ANSWERED, shown as `ready` (`HALO_LINK_SILENT_ROUNDS`, events
+  `HALO_LINK_SILENT` and `HALO_LINK_ANSWERED`; the serial link carries them
+  as FAILED and DONE, so protocol 1 is unchanged).
 - It also learns from the lamp's answers to the remote's own questions.
 - ACK data is only believed from the second frame without state the lamp
   ACKed, and never while a command is going out.

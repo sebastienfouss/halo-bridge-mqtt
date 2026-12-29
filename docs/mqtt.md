@@ -5,6 +5,9 @@ prefix is `benq/halo` by default. You can change it in `halo-mqtt.yaml`
 (`halo_mqtt: prefix:`) or in the web page ([Settings tab](web-ui.md#settings)).
 Every client that talks to the bridge must use the same prefix.
 
+Since mqtt-v2.0.0, `halo-mqtt.yaml` has no broker: MQTT stays off until you
+save one in the page (**Settings → MQTT client**).
+
 The rules below come from `mqtt/components/halo_mqtt/` and
 `mqtt/components/halo_bridge/halo_bridge.cpp`.
 

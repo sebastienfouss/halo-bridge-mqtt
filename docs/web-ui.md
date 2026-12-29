@@ -7,7 +7,27 @@ visible.
 
 French screenshots: [control](screenshots/control-fr.png),
 [test](screenshots/test-fr.png), [bridge](screenshots/bridge-fr.png),
-[settings](screenshots/settings-fr.png), [password](screenshots/password-fr.png).
+[log](screenshots/log-fr.png), [settings](screenshots/settings-fr.png),
+[password](screenshots/password-fr.png),
+[the bridge's Wi-Fi page](screenshots/wifi-setup-fr.png).
+
+## The bridge's own Wi-Fi network
+
+<img src="screenshots/wifi-setup-en.png" alt="The bridge's Wi-Fi page, on its own network" width="320">
+
+With no Wi-Fi network saved, or when it can't reach the saved one 90 seconds
+after a start, the C3 opens its own Wi-Fi network, with no password:
+`halo-bridge-` and the last 6 characters of its MAC address. A phone that
+joins it shows the page above (else open `http://192.168.4.1/`), in French
+or English after the phone's language. It lists the networks the C3 found,
+strongest first, with their signal and whether they need a password; you can
+also type a name. **Connect** saves the network: the C3 joins it and closes
+its own network until its next start. With a wrong password, its network
+stays, and the page says so.
+
+This page needs no login, like ESPHome's that it replaces, and it only
+answers while that network is open. The network list and the save are still
+ESPHome's (`/config.json`, `/wifisave`). See [SECURITY.md](../SECURITY.md).
 
 ## First login
 
@@ -23,14 +43,17 @@ and MQTT settings until then. The new password needs at least 8 characters,
 no accents, and must differ from the default. Once it is saved, the page
 reloads and the browser asks you to log in again with the same user name and
 the new password. The password is kept in the C3's flash: it survives restarts and
-OTA updates.
+OTA updates. It is also the password for updates over Wi-Fi
+([OTA](installation.md#updates-over-wi-fi-ota)).
 
 ## Status
 
 The top right corner shows the bridge's status: **Ready**, **Lamp not
 paired**, **Pairing**, **Paired**, **No remote heard**, **Radio offline**,
 **Waiting for the radio**, **The lamp didn't answer**, **S3 and C3 versions
-differ**, or **Bridge unreachable** when the page gets no answer. Any other
+differ**, or **Bridge unreachable** when the page gets no answer. **Bridge
+unreachable** also shows for a few seconds when you reopen the page, while
+the browser asks for the password. Any other
 status is shown as the C3 sends it (see the
 [status texts](mqtt.md#radiostatus-texts)).
 
@@ -93,9 +116,28 @@ otherwise) and how long the C3 has been running.
 
 ## Log
 
-Commands sent, failures with the bridge's reason, zone changes and status
-changes, newest first. The log lives in the page only: it keeps the last 80
-lines and is lost when you reload.
+<img src="screenshots/log-en.png" alt="Log tab" width="320">
+
+The bridge keeps its log, so it is there whenever you open the page, from any
+device: its last 50 entries, newest first, in the C3's memory. A restart of
+the C3 empties it, and its first entry then says why the C3 started: power
+on, software restart (an update or saved settings), crash, hang, voltage drop
+or reset button.
+
+It notes:
+- the commands from the page or MQTT, and why the bridge refused one;
+- pairing and page password changes;
+- the zones, with "(remote)" when the remote changed them;
+- the remote's brightness and colour temperature: one turn of the dial gives
+  one line;
+- Auto starting or ending, the bridge's status (**Ready**, **The lamp didn't
+  answer**…), Wi-Fi and MQTT connecting or dropping.
+
+The page adds its own lines: the guided test's steps, **Bridge unreachable**,
+and a command that never reached the bridge. Those stay in the page only.
+Entries from another day show the date. Lines that need attention are red.
+The bridge's reads of the lamp, every minute when idle, add a line only when
+something changed.
 
 ## Settings
 
@@ -106,13 +148,19 @@ lines and is lost when you reload.
   turn the remote's dial. The button stays greyed out while the radio is
   offline. See [pairing](pairing.md).
 - **Page password:** changes the password. Same rules as at the first login.
+- **Wi-Fi:** the network the C3 is on and its address, and a form to save
+  another network (empty password for an open network). **Save** asks for
+  confirmation, then restarts the bridge on that network. If it can't connect
+  within 90 seconds, it opens its own network to fix it (see
+  [above](#the-bridges-own-wi-fi-network)).
 - **MQTT client:** broker, port, user, MQTT password and topic prefix. The line
-  under the title says whether these are the firmware's settings
-  (`halo-mqtt.yaml`) or settings saved from the page. Leave the MQTT password
-  empty to keep the current one. **Save** and **Firmware values** both ask for
-  confirmation, then restart the bridge: it is offline for about fifteen
-  seconds. All your MQTT clients must then use the new prefix (see
-  [MQTT](mqtt.md)).
+  under the title says whether these are settings saved from the page, the
+  firmware's (`halo-mqtt.yaml`), or none: MQTT is then off until you save a
+  broker. Leave the MQTT password empty to keep the current one. **Save** and
+  the button that undoes the page's settings (**Firmware values**, or **Turn
+  MQTT off** when the firmware has no broker) ask for confirmation, then
+  restart the bridge: it is offline for about fifteen seconds. All your MQTT
+  clients must then use the new prefix (see [MQTT](mqtt.md)).
 - **Language:** see below.
 
 ## Languages
@@ -124,7 +172,7 @@ can use different languages. The buttons are also there during the forced
 password change.
 
 The C3 answers in French. In English, the page translates every message the
-bridge can send (31 of them, listed in [the API](api.md#error-messages));
+bridge can send (39 of them, listed in [the API](api.md#error-messages));
 `mqtt/tests/check.sh` fails if one has no translation.
 
 ## Connections
@@ -148,7 +196,8 @@ no lamp is being controlled": the page simulates a lamp and sends nothing. Add
 ## Forgotten password
 
 1. Add `reset_password: true` under `halo_web:` in `halo-mqtt.yaml` and flash
-   the C3 (by USB, or by OTA: OTA uses its own password, not the page's).
+   the C3 over USB: an update over Wi-Fi needs the page's password.
 2. The page is back to `admin` / `admin` and asks for a new password.
-3. Remove `reset_password: true` and flash again. While the line is there, the
-   password goes back to the default at every restart.
+3. Remove `reset_password: true` and flash again, over Wi-Fi now with the new
+   password. While the line is there, the password goes back to the default
+   at every restart.
