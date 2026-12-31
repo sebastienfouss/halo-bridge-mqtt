@@ -56,6 +56,7 @@ class HaloMqtt : public Component {
   bool was_connected_{false};
   bool rssi_due_{true};
   bool restarting_{false};
+  bool mode_known_{false};  // mode/state had a value since the start (added 2026-12-31)
   uint32_t last_publish_{0}, last_rssi_{0};
 };
 

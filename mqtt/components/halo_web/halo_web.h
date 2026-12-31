@@ -88,6 +88,7 @@ class HaloWeb : public Component, public AsyncWebHandler {
   void load_password_();
   const char *carry_out_();
   const char *apply_(const Command &cmd);
+  const char *mode_note_(const Command &cmd) const;  // Added 2026-12-31
   const char *pair_();
   const char *save_password_(const std::string &password);
   const char *save_wifi_(const std::string &ssid, const std::string &password);

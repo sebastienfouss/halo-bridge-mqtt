@@ -106,7 +106,7 @@ void HaloMqtt::on_set_(size_t i, const std::string &payload) {
   int value;
   if (!parse_value(payload, t.lo, t.hi, &value))
     return;
-  const bool ok = this->bridge_->apply_level(t.field, value);
+  const bool ok = this->bridge_->command(t.field, value);  // Modified 2026-12-31: mode/set too
   if (!ok)
     ESP_LOGW("halo", "Commande %s ignoree", t.suffix);
   if (this->on_command_)
@@ -149,6 +149,15 @@ void HaloMqtt::loop() {
       value = this->bridge_->online() ? "1" : "0";
     else if (i == 5)
       value = this->bridge_->status_text();
+    else if (i == 7) {  // Added 2026-12-31
+      const int mode = this->bridge_->mode();
+      // After a start, the retained one stays until the bridge knows: a controller would show -1
+      // as off, and its echo would turn the lamp off once the bridge is ready.
+      if (mode < 0 && !this->mode_known_)
+        continue;
+      this->mode_known_ |= mode >= 0;
+      value = std::to_string(mode);
+    }
     else  // 0 to 3, and 6: auto/state (added 2026-12-28)
       value = std::to_string(this->bridge_->observed(i < 4 ? static_cast<int>(i) : 4));
     if (this->refresh_all_ || this->previous_[i] != value) {

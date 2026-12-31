@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Added 2026-12-27: the web API's parsing and JSON, without ESPHome. 2026-12-28: Auto. 2026-12-29: Wi-Fi.
+// 2026-12-31: mode.
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -10,10 +11,10 @@
 using namespace esphome::halo_web;
 
 static const char *parse(const char *front, const char *back, const char *bri, const char *temp, Command *cmd,
-                         const char *aut = nullptr) {
+                         const char *aut = nullptr, const char *mode = nullptr) {
   std::string v[FIELD_COUNT];
   const std::string *raw[FIELD_COUNT] = {};
-  const char *in[FIELD_COUNT] = {front, back, bri, temp, aut};
+  const char *in[FIELD_COUNT] = {front, back, bri, temp, aut, mode};
   for (int f = 0; f < FIELD_COUNT; f++)
     if (in[f]) {
       v[f] = in[f];
@@ -54,18 +55,31 @@ int main() {
   assert(parse(nullptr, nullptr, "50", nullptr, &c, "1") != nullptr && !c.has[FIELD_BRIGHTNESS] && !c.has[FIELD_AUTO]);
   assert(parse(nullptr, nullptr, nullptr, "4000", &c, "0") != nullptr && !c.has[FIELD_TEMPERATURE]);
   assert(strcmp(FIELD_NAMES[FIELD_AUTO], "auto") == 0);
+  // Mode (2026-12-31): 0 to 7, alone.
+  for (int m = 0; m <= 7; m++) {
+    const std::string text = std::to_string(m);
+    assert(parse(nullptr, nullptr, nullptr, nullptr, &c, nullptr, text.c_str()) == nullptr);
+    assert(c.has[FIELD_MODE] && c.value[FIELD_MODE] == m && !c.has[FIELD_FRONT] && !c.has[FIELD_AUTO]);
+  }
+  assert(parse(nullptr, nullptr, nullptr, nullptr, &c, nullptr, "7.0") == nullptr && c.value[FIELD_MODE] == 7);
+  for (const char *bad : {"8", "-1", "1.5", ""})
+    assert(strstr(parse(nullptr, nullptr, nullptr, nullptr, &c, nullptr, bad), "mode") != nullptr && !c.has[FIELD_MODE]);
+  assert(parse("1", nullptr, nullptr, nullptr, &c, nullptr, "3") != nullptr && !c.has[FIELD_MODE] && !c.has[FIELD_FRONT]);
+  assert(parse(nullptr, nullptr, "50", nullptr, &c, nullptr, "3") != nullptr && !c.has[FIELD_MODE]);
+  assert(parse(nullptr, nullptr, nullptr, nullptr, &c, "1", "7") != nullptr && !c.has[FIELD_MODE]);
+  assert(strcmp(FIELD_NAMES[FIELD_MODE], "mode") == 0);
 
   State s;
   s.status = "waiting for the radio";
   s.user = "admin";
   s.default_password = true;
   assert(state_json(s) ==
-         "{\"front\":-1,\"back\":-1,\"brightness\":-1,\"temperature\":-1,\"auto\":false,\"radio\":false,"
+         "{\"front\":-1,\"back\":-1,\"brightness\":-1,\"temperature\":-1,\"auto\":false,\"mode\":-1,\"radio\":false,"
          "\"status\":\"waiting for the radio\",\"mqtt\":false,\"rssi\":null,\"address\":\"\","
          "\"pairing\":false,\"uptime\":0,\"user\":\"admin\",\"default_password\":true,\"journal\":0}");
-  s = {1, 0, 72, 4025, true, true, "lamp didn't \"answer\"\n", true, true, -71, 0x1A2B3C4Du, true, 4210, "admin", false};
+  s = {1, 0, 72, 4025, 5, true, true, "lamp didn't \"answer\"\n", true, true, -71, 0x1A2B3C4Du, true, 4210, "admin", false};
   assert(state_json(s) ==
-         "{\"front\":1,\"back\":0,\"brightness\":72,\"temperature\":4025,\"auto\":true,\"radio\":true,"
+         "{\"front\":1,\"back\":0,\"brightness\":72,\"temperature\":4025,\"auto\":true,\"mode\":5,\"radio\":true,"
          "\"status\":\"lamp didn't \\\"answer\\\"\\u000a\",\"mqtt\":true,\"rssi\":-71,\"address\":\"1A2B3C4D\","
          "\"pairing\":true,\"uptime\":4210,\"user\":\"admin\",\"default_password\":false,\"journal\":0}");
   s.address = 0xAu;
@@ -201,6 +215,15 @@ int main() {
     a.value[FIELD_AUTO] = 0;
     assert(entry_command("mqtt", a, "Commande refusée par le pont") ==
            "\"k\":\"cmd\",\"src\":\"mqtt\",\"auto\":0,\"ok\":false,\"error\":\"Commande refusée par le pont\"");
+    Command m;
+    m.has[FIELD_MODE] = true;
+    m.value[FIELD_MODE] = 7;
+    assert(entry_command("web", m, nullptr) == "\"k\":\"cmd\",\"src\":\"web\",\"mode\":7,\"ok\":true");
+    assert(entry_command("web", m, nullptr, "wait") ==
+           "\"k\":\"cmd\",\"src\":\"web\",\"mode\":7,\"ok\":true,\"note\":\"wait\"");
+    assert(entry_command("web", m, "Radio hors ligne : commande ignorée", "same").find("note") == std::string::npos);
+    assert(entry_held(7, false) == "\"k\":\"held\",\"mode\":7,\"applied\":false");
+    assert(entry_held(3, true) == "\"k\":\"held\",\"mode\":3,\"applied\":true");
     assert(entry_pair("mqtt", nullptr) == "\"k\":\"pair\",\"src\":\"mqtt\",\"ok\":true");
     assert(entry_zones(true, false, true) == "\"k\":\"zones\",\"front\":1,\"back\":0,\"remote\":true");
     assert(entry_level(FIELD_TEMPERATURE, 2700) == "\"k\":\"level\",\"temperature\":2700");

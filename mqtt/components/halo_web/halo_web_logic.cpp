@@ -13,7 +13,7 @@ using halo_mqtt::host_name;
 using halo_mqtt::printable_ascii;
 using halo_mqtt::topic_prefix;
 
-const char *const FIELD_NAMES[FIELD_COUNT] = {"front", "back", "brightness", "temperature", "auto"};
+const char *const FIELD_NAMES[FIELD_COUNT] = {"front", "back", "brightness", "temperature", "auto", "mode"};
 
 namespace {
 struct Range {
@@ -26,6 +26,7 @@ const Range RANGES[FIELD_COUNT] = {
     {1, 100, "brightness doit être un entier de 1 à 100"},
     {2700, 6500, "temperature doit être un entier de 2700 à 6500"},
     {0, 1, "auto doit valoir 0 ou 1"},
+    {0, 7, "mode doit être un entier de 0 à 7"},  // Added 2026-12-31
 };
 
 void append_escaped(std::string &out, const std::string &s) {
@@ -67,10 +68,18 @@ const char *parse_command(const std::string *const raw[FIELD_COUNT], Command *cm
     any = true;
   }
   if (!any)
-    return "Aucun réglage reconnu : front, back, brightness, temperature ou auto";
+    return "Aucun réglage reconnu : front, back, brightness, temperature, auto ou mode";
   if (cmd->has[FIELD_AUTO] && (cmd->has[FIELD_BRIGHTNESS] || cmd->has[FIELD_TEMPERATURE])) {
     *cmd = {};
     return "auto ne se combine ni avec brightness ni avec temperature";
+  }
+  if (cmd->has[FIELD_MODE]) {  // Added 2026-12-31: it says the zones and Auto already
+    for (uint8_t f = 0; f < FIELD_COUNT; f++) {
+      if (f != FIELD_MODE && cmd->has[f]) {
+        *cmd = {};
+        return "mode ne se combine avec aucun autre réglage";
+      }
+    }
   }
   return nullptr;
 }
@@ -245,7 +254,7 @@ static void append_outcome(std::string &out, const char *error) {
   }
 }
 
-std::string entry_command(const char *source, const Command &cmd, const char *error) {
+std::string entry_command(const char *source, const Command &cmd, const char *error, const char *note) {
   std::string out = kind("cmd");
   out += ',';
   append_string(out, "src", source);
@@ -253,6 +262,17 @@ std::string entry_command(const char *source, const Command &cmd, const char *er
     if (cmd.has[f])
       append_int(out, FIELD_NAMES[f], cmd.value[f]);
   append_outcome(out, error);
+  if (error == nullptr && note != nullptr) {
+    out += ',';
+    append_string(out, "note", note);
+  }
+  return out;
+}
+
+std::string entry_held(int mode, bool applied) {
+  std::string out = kind("held");
+  append_int(out, "mode", mode);
+  append_bool(out, "applied", applied);
   return out;
 }
 
@@ -303,8 +323,10 @@ std::string state_json(const State &s) {
   char buf[160];
   std::string out;
   out.reserve(300);
-  snprintf(buf, sizeof buf, "{\"front\":%d,\"back\":%d,\"brightness\":%d,\"temperature\":%d,\"auto\":%s,\"radio\":%s,",
-           s.front, s.back, s.brightness, s.temperature, s.auto_mode ? "true" : "false", s.radio ? "true" : "false");
+  snprintf(buf, sizeof buf,
+           "{\"front\":%d,\"back\":%d,\"brightness\":%d,\"temperature\":%d,\"auto\":%s,\"mode\":%d,\"radio\":%s,",
+           s.front, s.back, s.brightness, s.temperature, s.auto_mode ? "true" : "false", s.mode,
+           s.radio ? "true" : "false");
   out += buf;
   append_string(out, "status", s.status);
   out += ",\"mqtt\":";

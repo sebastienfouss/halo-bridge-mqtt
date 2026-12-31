@@ -44,7 +44,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 ```
 
 ```json
-{"front":1,"back":0,"brightness":72,"temperature":4000,"auto":false,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false,"journal":7}
+{"front":1,"back":0,"brightness":72,"temperature":4000,"auto":false,"mode":1,"radio":true,"status":"ready","mqtt":true,"rssi":-61,"address":"1A2B3C4D","pairing":false,"uptime":4210,"user":"admin","default_password":false,"journal":7}
 ```
 
 | Field | Type | Meaning |
@@ -53,6 +53,7 @@ curl --digest -u admin http://192.0.2.20/api/state
 | `brightness` | number | `1` to `100`; `0` when the lamp or both zones are off; `-1` unknown |
 | `temperature` | number | `2700` to `6500` K; `-1` unknown |
 | `auto` | boolean | The lamp said it is in Auto, and nothing since may have ended it; `false` when unknown (added 2026-12-28) |
+| `mode` | number | The same value as the MQTT topic `mode/state` ([one mode](mqtt.md#one-mode-modeset-modestate)); `-1` unknown (added 2026-12-31) |
 | `radio` | boolean | The C3 and the S3 talk to each other |
 | `status` | string | Same texts as the MQTT topic `radio/status` ([list](mqtt.md#radiostatus-texts)) |
 | `mqtt` | boolean | Connected to the broker |
@@ -79,6 +80,7 @@ request leave in a single radio command.
 | `brightness` | `1` to `100`. If both zones are off, the front also turns on. |
 | `temperature` | `2700` to `6500`. Refused while both zones are off. |
 | `auto` | `1` starts Auto with the zones lit, `0` takes the lamp out of Auto at the levels it shows (added 2026-12-28). `1` is refused while both zones are off, and `auto` can't go with `brightness` or `temperature` in the same request (`400`): in Auto the lamp sets both levels itself. |
+| `mode` | `0` to `7`, alone in its request (`400` otherwise): the zones and Auto in one value, as the MQTT topic `mode/set` ([one mode](mqtt.md#one-mode-modeset-modestate)). Added 2026-12-31. |
 
 ```sh
 curl --digest -u admin -d front=1 -d brightness=60 http://192.0.2.20/api/set
@@ -206,11 +208,12 @@ is the one in `GET /api/state`. Each entry has a kind `k`:
 | `k` | Fields | Meaning |
 |---|---|---|
 | `start` | `reason`: `power`, `restart`, `crash`, `watchdog`, `brownout`, `reset` or `other` | Why the C3 started; `restart` is a restart by software (an update, saved settings) |
-| `cmd` | `src`: `web` or `mqtt`; the fields sent (`front`, `back`, `brightness`, `temperature`, `auto`); `ok`; `error` when refused | A command that reached the bridge. One slider dragged within 3 s gives one entry. |
+| `cmd` | `src`: `web` or `mqtt`; the fields sent (`front`, `back`, `brightness`, `temperature`, `auto`, `mode`); `ok`; `error` when refused; for a `mode` that went through, `note`: `same` (nothing to do) or `wait` (held as a possible echo) | A command that reached the bridge. One slider dragged within 3 s gives one entry. |
 | `pair` | `src`, `ok`, `error` when refused | Pairing started |
 | `zones` | `front`, `back`: `0` or `1`; `remote` | The zones changed; `remote`: the remote changed them |
 | `level` | `brightness` (%) or `temperature` (K) | The remote changed a level; one turn of the dial within 3 s gives one entry |
 | `auto` | `on` | Auto started or ended |
+| `held` | `mode`; `applied` | A held `mode` command: sent after the wait (`true`), or dropped as an echo (`false`). Added 2026-12-31. |
 | `status` | `status`: a [status text](mqtt.md#radiostatus-texts) | The bridge's status changed |
 | `wifi`, `mqtt` | `up` | Connected, or the connection dropped |
 | `password` | — | The page's password changed |
@@ -232,13 +235,15 @@ is the one in `GET /api/state`. Each entry has a kind `k`:
 
 | Code | Message (firmware) | English |
 |---|---|---|
-| 400 | Aucun réglage reconnu : front, back, brightness, temperature ou auto | No known setting: front, back, brightness, temperature or auto |
+| 400 | Aucun réglage reconnu : front, back, brightness, temperature, auto ou mode | No known setting: front, back, brightness, temperature, auto or mode |
 | 400 | front doit valoir 0 ou 1 | front must be 0 or 1 |
 | 400 | back doit valoir 0 ou 1 | back must be 0 or 1 |
 | 400 | brightness doit être un entier de 1 à 100 | brightness must be a whole number from 1 to 100 |
 | 400 | temperature doit être un entier de 2700 à 6500 | temperature must be a whole number from 2700 to 6500 |
 | 400 | auto doit valoir 0 ou 1 | auto must be 0 or 1 |
 | 400 | auto ne se combine ni avec brightness ni avec temperature | auto can't be combined with brightness or temperature |
+| 400 | mode doit être un entier de 0 à 7 | mode must be a whole number from 0 to 7 |
+| 400 | mode ne se combine avec aucun autre réglage | mode can't be combined with any other setting |
 | 400 | Mot de passe manquant | Missing password |
 | 400 | Le mot de passe doit faire de 8 à 64 caractères | The password must be 8 to 64 characters long |
 | 400 | Le mot de passe ne doit contenir ni accents ni caractères spéciaux invisibles | The password must not contain accents or invisible special characters |

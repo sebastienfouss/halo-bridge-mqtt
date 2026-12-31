@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Added 2026-12-27: the web page's API, without ESPHome, so tests/check.sh can run it. 2026-12-28: auto.
- * 2026-12-29: the Wi-Fi network, and the journal. */
+ * 2026-12-29: the Wi-Fi network, and the journal. 2026-12-31: mode. */
 #pragma once
 
 #include <cstddef>
@@ -15,10 +15,18 @@ namespace halo_web {
 using halo_mqtt::MqttValues;
 using halo_mqtt::parse_value;
 
-/* Fields of POST /api/set, in the order they are applied. Matches HaloBridge::apply_level().
- * Auto comes last, so front=1&auto=1 lights the front, then starts Auto with it. */
-enum Field : uint8_t { FIELD_FRONT = 0, FIELD_BACK = 1, FIELD_BRIGHTNESS = 2, FIELD_TEMPERATURE = 3, FIELD_AUTO = 4 };
-static constexpr uint8_t FIELD_COUNT = 5;
+/* Fields of POST /api/set, in the order they are applied. Matches HaloBridge::command().
+ * Auto comes last, so front=1&auto=1 lights the front, then starts Auto with it.
+ * Added 2026-12-31: mode, always alone (halo_bridge/halo_mode.h). */
+enum Field : uint8_t {
+  FIELD_FRONT = 0,
+  FIELD_BACK = 1,
+  FIELD_BRIGHTNESS = 2,
+  FIELD_TEMPERATURE = 3,
+  FIELD_AUTO = 4,
+  FIELD_MODE = 5
+};
+static constexpr uint8_t FIELD_COUNT = 6;
 extern const char *const FIELD_NAMES[FIELD_COUNT];
 
 struct Command {
@@ -29,7 +37,7 @@ struct Command {
 /* raw[i] is the field's value, or nullptr when the request doesn't have it.
  * Returns nullptr when cmd holds at least one valid field, otherwise a French error
  * and an empty cmd. auto with brightness or temperature is refused: in Auto the lamp
- * sets both levels itself, and a level ends Auto. */
+ * sets both levels itself, and a level ends Auto. mode with any other field is refused. */
 const char *parse_command(const std::string *const raw[FIELD_COUNT], Command *cmd);
 
 /* The page's own password, which replaces the default one. */
@@ -93,7 +101,11 @@ std::string journal_json(uint32_t now, const std::string &body);
  * source: web or mqtt. remote: the remote did it. */
 std::string entry_start(const char *reason);
 // error: nullptr when it went through, else why not (one of the bridge's messages).
-std::string entry_command(const char *source, const Command &cmd, const char *error);
+// note (2026-12-31, a mode command that went through): "same", the lamp shows it already, or
+// "wait", held as a possible echo (HaloMode::WAIT).
+std::string entry_command(const char *source, const Command &cmd, const char *error, const char *note = nullptr);
+// Added 2026-12-31: a held mode command, sent in the end (applied) or dropped as an echo.
+std::string entry_held(int mode, bool applied);
 std::string entry_pair(const char *source, const char *error);
 std::string entry_zones(bool front, bool back, bool remote);
 std::string entry_level(uint8_t field, int value);  // the remote's: FIELD_BRIGHTNESS or FIELD_TEMPERATURE
@@ -104,6 +116,7 @@ std::string entry_password();
 
 struct State {
   int front{-1}, back{-1}, brightness{-1}, temperature{-1};  // HaloBridge::observed()
+  int mode{-1};  // HaloBridge::mode() (added 2026-12-31)
   bool auto_mode{false};  // HaloBridge::lamp_auto(): only when the lamp said so
   bool radio{false};
   std::string status;

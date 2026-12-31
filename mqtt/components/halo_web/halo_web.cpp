@@ -135,6 +135,8 @@ void HaloWeb::setup() {
     this->on_lamp_report_(event, before, after);
   });
   this->mqtt_settings_->set_on_command([this](int field, int value, bool ok) { this->on_mqtt_command_(field, value, ok); });
+  // Added 2026-12-31
+  this->bridge_->set_on_held([this](int mode, bool applied) { this->note_(entry_held(mode, applied)); });
   this->publish_journal_();
   this->state_ = this->read_state_();
   this->wifi_ = this->read_wifi_();
@@ -275,7 +277,7 @@ const char *HaloWeb::carry_out_() {
   switch (this->kind_) {
     case KIND_SET: {
       const char *error = this->apply_(this->cmd_);
-      this->note_(entry_command("web", this->cmd_, error), merge_key("web", this->cmd_));
+      this->note_(entry_command("web", this->cmd_, error, this->mode_note_(this->cmd_)), merge_key("web", this->cmd_));
       return error;
     }
     case KIND_PAIR: {
@@ -321,7 +323,7 @@ const char *HaloWeb::apply_(const Command &cmd) {
   for (uint8_t f = 0; f < FIELD_COUNT; f++) {
     if (!cmd.has[f])
       continue;
-    if (!b->apply_level(f, cmd.value[f])) {
+    if (!b->command(f, cmd.value[f])) {  // Modified 2026-12-31: the mode follows every command
       if (f == FIELD_TEMPERATURE)
         return "Allume une zone avant de régler la teinte";
       return f == FIELD_AUTO ? "Allume une zone avant de lancer Auto" : "Commande refusée par le pont";
@@ -435,7 +437,22 @@ void HaloWeb::on_mqtt_command_(int field, int value, bool ok) {
   Command cmd;
   cmd.has[field] = true;
   cmd.value[field] = value;
-  this->note_(entry_command("mqtt", cmd, ok ? nullptr : "Commande refusée par le pont"), merge_key("mqtt", cmd));
+  this->note_(entry_command("mqtt", cmd, ok ? nullptr : "Commande refusée par le pont", this->mode_note_(cmd)),
+              merge_key("mqtt", cmd));
+}
+
+// Added 2026-12-31: what came of a mode command that went through, for the log.
+const char *HaloWeb::mode_note_(const Command &cmd) const {
+  if (!cmd.has[FIELD_MODE])
+    return nullptr;
+  switch (this->bridge_->mode_outcome()) {
+    case halo_bridge::HaloMode::SAME:
+      return "same";
+    case halo_bridge::HaloMode::WAIT:
+      return "wait";
+    default:
+      return nullptr;
+  }
 }
 
 // What has no report of its own: Auto, the status, the links.
@@ -474,6 +491,7 @@ State HaloWeb::read_state_() {
   s.brightness = b->observed(FIELD_BRIGHTNESS);
   s.temperature = b->observed(FIELD_TEMPERATURE);
   s.auto_mode = b->lamp_auto();
+  s.mode = b->mode();  // Added 2026-12-31
   s.radio = b->online();
   s.status = b->status_text();
   s.address = b->address();

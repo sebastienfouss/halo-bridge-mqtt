@@ -305,6 +305,7 @@ fr:{
  jDemarrage:r=>'Pont démarré : '+({power:'mise sous tension',restart:'redémarrage par logiciel (mise à jour ou réglages)',crash:'après un plantage',watchdog:'après un blocage',brownout:'après une baisse de tension',reset:'bouton reset'}[r]||'cause inconnue'),
  jCmd:(s,n)=>`${s} : ${n}`,jRefusee:m=>'refusée : '+m,jAppairageDe:s=>`Appairage lancé (${s})`,
  jTelecommande:s=>'Télécommande : '+s,telecommande:'télécommande',jAutoOn:'Auto activé',jAutoOff:'Auto arrêté',
+ nMode:m=>'mode '+m,ndSame:'déjà fait',ndWait:'en attente : écho possible',jHeldOk:m=>`Mode ${m} envoyé après l'attente`,jHeldEcho:m=>`Mode ${m} ignoré : écho d'un état précédent`,
  jWifi:u=>u?'Wi-Fi connecté':'Wi-Fi perdu',jMqtt:u=>u?'MQTT connecté':'MQTT déconnecté',
  mdpOk:u=>`Mot de passe enregistré. Ton navigateur va te redemander l'identification : ${u} et ce nouveau mot de passe.`,
  mIllisible:'Réglages illisibles',inchange:'inchangé',aucun:'aucun',
@@ -378,6 +379,7 @@ en:{
  jDemarrage:r=>'Bridge started: '+({power:'power on',restart:'software restart (update or settings)',crash:'after a crash',watchdog:'after a hang',brownout:'after a voltage drop',reset:'reset button'}[r]||'unknown cause'),
  jCmd:(s,n)=>`${s}: ${n}`,jRefusee:m=>'refused: '+m,jAppairageDe:s=>`Pairing started (${s})`,
  jTelecommande:s=>'Remote: '+s,telecommande:'remote',jAutoOn:'Auto on',jAutoOff:'Auto off',
+ nMode:m=>'mode '+m,ndSame:'already so',ndWait:'held: maybe an echo',jHeldOk:m=>`Mode ${m} sent after the wait`,jHeldEcho:m=>`Mode ${m} dropped: an echo of an earlier state`,
  jWifi:u=>u?'Wi-Fi connected':'Wi-Fi lost',jMqtt:u=>u?'MQTT connected':'MQTT disconnected',
  mdpOk:u=>`Password saved. Your browser will ask you to log in again: ${u} and this new password.`,
  mIllisible:"Couldn't read the settings",inchange:'unchanged',aucun:'none',
@@ -399,7 +401,9 @@ const ERREURS_EN={
  "Allume une zone avant de lancer Auto":"Turn a zone on before starting Auto",
  "Allume une zone avant de régler la teinte":"Turn a zone on before setting the colour temperature",
  "Appairage en cours : commande ignorée":"Pairing in progress: command ignored",
- "Aucun réglage reconnu : front, back, brightness, temperature ou auto":"No known setting: front, back, brightness, temperature or auto",
+ "Aucun réglage reconnu : front, back, brightness, temperature, auto ou mode":"No known setting: front, back, brightness, temperature, auto or mode",
+ "mode doit être un entier de 0 à 7":"mode must be a whole number from 0 to 7",
+ "mode ne se combine avec aucun autre réglage":"mode can't be combined with any other setting",
  "Aucune lampe appairée":"No lamp paired",
  "Broker : un nom d'hôte ou une adresse IP, 63 caractères au plus":"Broker: a host name or an IP address, 63 characters at most",
  "Change d'abord le mot de passe par défaut de la page":"Change the page's default password first",
@@ -846,8 +850,11 @@ function nommer(e){
   if('brightness'in e)p.push(e.brightness?t('nBri',e.brightness):t('nOff'));
   if('temperature'in e)p.push(t('nTemp',e.temperature));
   if('auto'in e)p.push(t(e.auto?'nAuto':'nAutoOff'));
-  return p.join(', ');
+  if('mode'in e)p.push(t('nMode',nomMode(e.mode)));
+  return p.join(', ')+(e.note==='same'?` (${t('ndSame')})`:e.note==='wait'?` (${t('ndWait')})`:'');
 }
+// The bridge's mode (halo_mode.h): bit 0 front, bit 1 back, bit 2 Auto; 4 asks for Auto alone.
+const nomMode=m=>m===4?t('nAuto'):zones(m&1,m&2).toLowerCase()+(m&4?' + '+t('nAuto'):'');
 function resultat(s,e){return e.ok?[s,false]:[`${s} (${t('jRefusee',erreurPont(e.error||''))})`,true];}
 function texteEntree(e){  // [text, ko]
   switch(e.k){
@@ -857,6 +864,7 @@ function texteEntree(e){  // [text, ko]
     case 'zones':return [t('jZones',zones(e.front,e.back).toLowerCase())+(e.remote?` (${t('telecommande')})`:''),false];
     case 'level':return [t('jTelecommande','brightness'in e?t('nBri',e.brightness):t('nTemp',e.temperature)),false];
     case 'auto':return [t(e.on?'jAutoOn':'jAutoOff'),false];
+    case 'held':return [t(e.applied?'jHeldOk':'jHeldEcho',nomMode(e.mode)),false];
     case 'status':{const [c,s]=etiquette(e.status);return [t('jPont',s),c==='ko'];}
     case 'wifi':return [t('jWifi',e.up),!e.up];
     case 'mqtt':return [t('jMqtt',e.up),!e.up];

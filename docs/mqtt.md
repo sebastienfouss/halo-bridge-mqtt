@@ -8,8 +8,9 @@ Every client that talks to the bridge must use the same prefix.
 Since mqtt-v2.0.0, `halo-mqtt.yaml` has no broker: MQTT stays off until you
 save one in the page (**Settings → MQTT client**).
 
-The rules below come from `mqtt/components/halo_mqtt/` and
-`mqtt/components/halo_bridge/halo_bridge.cpp`.
+The rules below come from `mqtt/components/halo_mqtt/`,
+`mqtt/components/halo_bridge/halo_bridge.cpp` and, for the mode,
+`mqtt/components/halo_bridge/halo_mode.h`.
 
 ## Topics
 
@@ -24,6 +25,7 @@ All topics are relative to `<prefix>/`.
 | `brightness/set` | `0` to `100` | `0` turns both zones off. `1` to `100` sets the brightness. If both zones are off, a positive value also turns the front on. |
 | `temperature/set` | `2700` to `6500` | Sets the colour temperature in kelvin. Ignored when both zones are off. |
 | `auto/set` | `0` or `1` | `1` puts the lamp in Auto with the zones lit now, like the remote's Auto button: the lamp then sets both levels itself. Ignored when both zones are off. `0` takes it out of Auto at the levels it shows. Any other command also ends Auto, as on the remote. (Added 2026-12-28.) |
+| `mode/set` | `0` to `7` | The zones and Auto in one command (added 2026-12-31): see [one mode](#one-mode-modeset-modestate). |
 | `pair` | `1` | Starts a 30-second pairing window (see [pairing](pairing.md)). Any other payload is ignored. |
 
 - Publish commands **without retain**. A retained command is sent to the bridge
@@ -41,6 +43,8 @@ All topics are relative to `<prefix>/`.
   - the bridge is still waiting for the S3's first state after a boot;
   - pairing is in progress;
   - it is a `temperature/set` or an `auto/set` = `1` and both zones are off.
+- A `mode/set` is ignored in the same cases, except the last: with both zones
+  off, `4` to `7` light the zones first.
 
 ### States (the bridge publishes)
 
@@ -51,14 +55,15 @@ All topics are relative to `<prefix>/`.
 | `brightness/state` | `1` to `100`; `0` when the lamp or both zones are off; `-1` unknown |
 | `temperature/state` | `2700` to `6500`; `-1` unknown |
 | `auto/state` | `1` in Auto, `0` not, `-1` unknown (added 2026-12-28) |
+| `mode/state` | `0` to `7` except `4`, `-1` unknown (added 2026-12-31): see [one mode](#one-mode-modeset-modestate) |
 | `radio` | `1` when the C3 and the S3 talk to each other, `0` otherwise |
 | `radio/status` | A status text (see below) |
 | `available` | `1` when connected; `0` when the C3 disconnects or restarts |
 | `rssi` | The C3's Wi-Fi signal in dBm, for example `-61` |
 
-- The seven topics from `front/state` to `auto/state` are retained, at QoS 1.
+- The eight topics from `front/state` to `mode/state` are retained, at QoS 1.
   The bridge checks them every 300 ms and publishes the ones that changed. It
-  publishes all seven when it connects and after every command it receives, so
+  publishes all eight when it connects and after every command it receives, so
   a message does not always mean the value changed.
 - `auto/state` is `1` only once the lamp has said it is in Auto, and `0` once it
   has said it isn't, or after a frame that ends Auto. After a frame that may
@@ -87,6 +92,60 @@ seconds. After the remote's Auto, the remote reads the lamp about 3 s later.
 After `auto/set` = `1` or a favourite, the S3 asks the lamp 5 s later. In Auto,
 the levels are the ones the lamp last reported; it may change them on its own
 afterwards.
+
+### One mode (`mode/set`, `mode/state`)
+
+Added 2026-12-31, for a controller that shows the lamp as one choice (a
+Loxone lighting mood, a select) and keeps its own copy of it. With the
+separate states, such a controller sees each step on the way: Auto takes 5 to
+10 s to confirm, `auto/state` reads `-1` meanwhile, and the zones and Auto
+arrive one by one. Each step it shows can go back out as a command.
+
+The mode is one number: bit 0 the front, bit 1 the back, bit 2 Auto.
+
+| Mode | The lamp |
+|---|---|
+| `0` | Off |
+| `1` | Front only |
+| `2` | Back only |
+| `3` | Front and back |
+| `4` | Command only: Auto with the zones lit now, or both if none is lit. The state then reads `5`, `6` or `7`. |
+| `5` | Front only, in Auto |
+| `6` | Back only, in Auto |
+| `7` | Front and back, in Auto |
+
+`mode/set` sets the zones and Auto in a single radio command, as `front`,
+`back` and `auto` in one web request would.
+
+`mode/state` follows the commands, and it does not show the steps on the way:
+- **After a command** it reads what was asked once no command has come for
+  2 s, without waiting for the lamp. It keeps that value until the lamp shows
+  it, the remote changes the lamp, or 15 s go by. After 15 s, it reads what the
+  lamp shows: for example the lamp didn't take Auto.
+- **The remote** changes it at once.
+- **Auto, before the lamp has said:** after the remote's Auto, or a remote
+  button pressed in Auto, the zones change at once and the Auto bit stays as it
+  was until the lamp answers.
+- **`-1`** only when the bridge knows nothing (see [above](#what--1-means)).
+  Unlike `auto/state`, it is never `-1` while Auto starts. After the C3
+  starts, the bridge leaves the retained value as it is until it knows the
+  mode, rather than publish `-1`.
+
+A controller that keeps its own copy may send a state back as a command, late.
+The bridge allows for that on `mode/set` only:
+- A command equal to what the bridge is showing or bringing the lamp to
+  changes nothing. In the page's log it reads "already so".
+- A command asking for a value `mode/state` had in the last 4 s, but not now,
+  may be the late echo of it. The bridge holds it until `mode/state` has stayed
+  the same for 3 s. A controller that echoes an old value echoes the current
+  one right after, and that drops the held command. Without one, the held
+  command goes out. Any other command, or the remote, drops it too.
+- `-1` counts as `0` there: a controller shows an unknown lamp as off. So a
+  `0` that comes just after `mode/state` was `-1` is held too.
+
+So you can link `mode/state` to the controller's choice and its choice to
+`mode/set`. This holds for `mode/set` only: [never send another state
+back](#never-send-a-state-back-to-set).
 
 ### Levels: what comes back
 

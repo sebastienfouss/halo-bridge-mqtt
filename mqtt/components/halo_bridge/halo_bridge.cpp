@@ -84,6 +84,7 @@ void HaloBridge::loop() {
       this->set_status_(this->pair_heard_n_ == 0 ? "pairing: no remote heard"
                                                  : "pairing: heard a remote, but too few changes");
   }
+  this->tick_mode_(now);  // Added 2026-12-31
   this->send_next_();
 }
 
@@ -92,7 +93,10 @@ void HaloBridge::check_online_() {
   bool online = this->compatible_ && now - this->last_rx_ < OFFLINE_MS;
   if (online != this->online_) {
     this->online_ = online;
-    if (!online) this->reported_ = {};
+    if (!online) {
+      this->reported_ = {};
+      this->mode_.forget();  // Added 2026-12-31
+    }
     if (this->online_sensor_ != nullptr)
       this->online_sensor_->publish_state(online);
     if (!online) {
@@ -271,6 +275,9 @@ void HaloBridge::on_state_(const halo_wire_state_t &s) {
       break;
   }
   this->publish_lights_(s.known);
+  // Added 2026-12-31
+  this->mode_.reported(s.known, s.event == HALO_WIRE_EVENT_REMOTE || s.event == HALO_WIRE_EVENT_CANCELLED,
+                       s.event == HALO_WIRE_EVENT_FAILED);
   if (this->on_report_)
     this->on_report_(s.event, before, s.known);
 }
@@ -310,6 +317,7 @@ void HaloBridge::request(Zone zone, bool on, float brightness, float mireds) {
   this->want_.back = this->zone_on_[ZONE_BACK];
   this->want_.power = this->want_.front || this->want_.back;
   this->dirty_ = true;
+  this->mode_.commanded(millis(), HaloMode::of(this->want_));  // Added 2026-12-31
 }
 
 // Modified 2026-12-27, 2026-12-28. 0 front, 1 rear, 2 brightness, 3 kelvin, 4 Auto.
@@ -437,6 +445,56 @@ void HaloBridge::set_status_(const char *s) {
   this->status_text_ = s;  // Modified 2026-12-27: kept for the web page
   if (this->status_ != nullptr && this->status_->get_state() != s)
     this->status_->publish_state(s);
+}
+
+// Added 2026-12-31: the lamp as one mode (halo_mode.h).
+static constexpr int FIELD_MODE = 5;
+
+int HaloBridge::mode() const {
+  if (!this->online_ || !this->address_ || !this->synced_)
+    return -1;
+  return this->mode_.shown();
+}
+
+bool HaloBridge::command(int field, int value) {
+  if (field != FIELD_MODE) {
+    if (!this->apply_level(field, value))
+      return false;
+    this->mode_.commanded(millis(), HaloMode::of(this->want_));
+    return true;
+  }
+  if (!this->online_ || !this->address_ || !this->synced_ || this->pairing_ || value < 0 || value > HaloMode::MAX)
+    return false;
+  const int mode = HaloMode::resolve(value, this->mode_.current());
+  this->mode_outcome_ = this->mode_.command(millis(), mode);
+  return this->mode_outcome_ != HaloMode::APPLY || this->set_mode_(mode);
+}
+
+/* The zones, then Auto: one SET, as front, back and auto in one request. */
+bool HaloBridge::set_mode_(int mode) {
+  if (!this->apply_level(0, mode & 1) || !this->apply_level(1, (mode >> 1) & 1))
+    return false;
+  if ((mode & HaloMode::AUTO) && !this->apply_level(4, 1))
+    return false;
+  this->mode_.commanded(millis(), HaloMode::of(this->want_));
+  return true;
+}
+
+void HaloBridge::tick_mode_(uint32_t now) {
+  const int dropped = this->mode_.take_dropped();
+  if (dropped >= 0) {
+    ESP_LOGD(TAG, "Mode %d dropped: an echo of an earlier state", dropped);
+    if (this->on_held_)
+      this->on_held_(dropped, false);
+  }
+  const int due = this->mode_.tick(now);
+  if (due < 0)
+    return;
+  const bool applied = due == this->mode_.current() ||
+                       (this->online_ && this->address_ && this->synced_ && !this->pairing_ && this->set_mode_(due));
+  ESP_LOGD(TAG, "Mode %d %s after the wait", due, applied ? "applied" : "refused");
+  if (this->on_held_)
+    this->on_held_(due, applied);
 }
 
 }  // namespace halo_bridge

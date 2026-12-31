@@ -22,16 +22,18 @@ struct MqttValues {
   std::string prefix{"benq/halo"};
 };
 
-/* Commands under <prefix>/: front/set, back/set, brightness/set, temperature/set, auto/set (2026-12-28). */
+/* Commands under <prefix>/: front/set, back/set, brightness/set, temperature/set, auto/set (2026-12-28),
+ * mode/set (2026-12-31). */
 struct SetTopic {
   const char *suffix;
-  int field;  // HaloBridge::apply_level()
+  int field;  // HaloBridge::command()
   int lo, hi;
 };
-static constexpr size_t SET_TOPIC_COUNT = 5;
+static constexpr size_t SET_TOPIC_COUNT = 6;
 extern const SetTopic SET_TOPICS[SET_TOPIC_COUNT];
-/* Retained states under <prefix>/, in the order the YAML published them, then auto/state (2026-12-28). */
-static constexpr size_t STATE_TOPIC_COUNT = 7;
+/* Retained states under <prefix>/, in the order the YAML published them, then auto/state (2026-12-28)
+ * and mode/state (2026-12-31). */
+static constexpr size_t STATE_TOPIC_COUNT = 8;
 extern const char *const STATE_TOPICS[STATE_TOPIC_COUNT];
 
 /* The YAML's check on a command payload: digits and dots only, at most 10 characters,

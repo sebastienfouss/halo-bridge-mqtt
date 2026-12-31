@@ -4,6 +4,25 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
+## Unreleased
+
+### C3: the lamp as one mode (2026-12-31)
+
+- **`mode/set` and `mode/state`**, and `mode` in `POST /api/set` and
+  `GET /api/state`: the zones and Auto in one value, `0` to `7` (bit 0 the
+  front, bit 1 the back, bit 2 Auto). For a controller that shows the lamp as
+  one choice, such as a Loxone lighting mood. See
+  [one mode](docs/mqtt.md#one-mode-modeset-modestate).
+- `mode/state` shows no steps on the way. After a command it reads what was
+  asked once commands stop for 2 s, until the lamp shows it, the remote
+  changes it, or 15 s go by. It never reads `-1` while Auto starts.
+- A `mode` command asking for a value the state had in the last 4 s, but not
+  now, may be a controller's late echo of it: the bridge holds it until the
+  state has stayed the same for 3 s, and drops it if the controller echoes the
+  current state meanwhile. The page's log shows both cases.
+- The other topics and fields are unchanged.
+- Tested on the host (`mqtt/tests/mode_check.cpp`); not yet on the lamp.
+
 ## mqtt-v2.0.0 (2026-12-29)
 
 **Upgrading from mqtt-v1.2.0 or earlier takes a few steps:** the C3 forgets

@@ -13,11 +13,13 @@ const SetTopic SET_TOPICS[SET_TOPIC_COUNT] = {
     {"brightness/set", 2, 0, 100},
     {"temperature/set", 3, 2700, 6500},
     {"auto/set", 4, 0, 1},  // Added 2026-12-28
+    {"mode/set", 5, 0, 7},  // Added 2026-12-31: halo_bridge/halo_mode.h
 };
 
 const char *const STATE_TOPICS[STATE_TOPIC_COUNT] = {
     "front/state", "back/state", "brightness/state", "temperature/state", "radio", "radio/status",
     "auto/state",  // Added 2026-12-28
+    "mode/state",  // Added 2026-12-31
 };
 
 bool parse_value(const std::string &x, int lo, int hi, int *out) {

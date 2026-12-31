@@ -16,6 +16,7 @@
 
 #include "halo_lamp.h"
 #include "halo_levels.h"
+#include "halo_mode.h"
 #include "halo_wire.h"
 #include "halo_wire_link.h"
 
@@ -68,6 +69,14 @@ class HaloBridge : public Component, public uart::UARTDevice {
    * with what it said before. Main loop. */
   using ReportCallback = std::function<void(uint8_t event, const halo_known_t &before, const halo_known_t &after)>;
   void set_on_report(ReportCallback callback) { this->on_report_ = std::move(callback); }
+  /* Added 2026-12-31: the lamp as one mode (halo_mode.h), -1 unknown. Main loop. */
+  int mode() const;
+  /* A command from the page or MQTT: field 0 to 4 as apply_level(), 5 a mode. Main loop. */
+  bool command(int field, int value);
+  HaloMode::Outcome mode_outcome() const { return this->mode_outcome_; }  // of the last mode command
+  /* A mode command held as a possible echo: sent in the end (applied), or dropped. Main loop. */
+  using HeldCallback = std::function<void(int mode, bool applied)>;
+  void set_on_held(HeldCallback callback) { this->on_held_ = std::move(callback); }
  protected:
   std::string status_text_;  // the last set_status_(), with or without a status sensor
   halo_known_t reported_{};
@@ -89,6 +98,8 @@ class HaloBridge : public Component, public uart::UARTDevice {
   void set_status_(const char *s);
   void set_ready_status_();
   void save_address_(uint32_t address);
+  bool set_mode_(int mode);  // Added 2026-12-31
+  void tick_mode_(uint32_t now);
 
   uint32_t preset_address_{0};
   uint32_t address_{0};
@@ -131,6 +142,10 @@ class HaloBridge : public Component, public uart::UARTDevice {
   uint32_t pair_started_{0};
   std::array<Candidate, 8> pair_heard_{};
   uint8_t pair_heard_n_{0};
+
+  HaloMode mode_;  // Added 2026-12-31
+  HaloMode::Outcome mode_outcome_{HaloMode::APPLY};
+  HeldCallback on_held_;
 };
 
 class PairButton : public button::Button, public Parented<HaloBridge> {

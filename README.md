@@ -148,9 +148,12 @@ brightness and one colour temperature, as on the lamp. Publish commands
 | `brightness/set` | `0`–`100` (`0` turns the lamp off) | `brightness/state` | `1`–`100`, `0` off, or `-1` unknown |
 | `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, or `-1` unknown |
 | `auto/set` | `1` Auto, `0` out of Auto | `auto/state` | `1`, `0`, or `-1` unknown |
+| `mode/set` | `0`–`7`: zones and Auto in one value | `mode/state` | `0`–`7`, or `-1` unknown |
 | `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | the bridge's status |
 
-**Never send a state back to a `/set` topic.** A rule that copies
+**Never send a state back to a `/set` topic**, except `mode/state` to
+`mode/set`: the bridge allows for that echo there
+([one mode](docs/mqtt.md#one-mode-modeset-modestate)). A rule that copies
 `front/state` to `front/set` turns the bridge's own reports into commands. In
 our tests, such an automation switched the lamp off on its own. All the rules
 (retain, QoS, ignored commands, status texts) are in

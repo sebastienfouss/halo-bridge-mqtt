@@ -13,6 +13,9 @@ cc -c components/halo_bridge/halo_payload.c -o "$tmp/halo_payload.o"
 c++ -std=c++17 -Wall -Wextra -Werror -Icomponents/halo_bridge -c components/halo_bridge/halo_levels.cpp -o "$tmp/halo_levels.o"
 c++ -std=c++17 -Icomponents/halo_bridge "$tmp/test.cpp" "$tmp/halo_payload.o" "$tmp/halo_levels.o" -o "$tmp/check"
 "$tmp/check"
+# Added 2026-12-31: the lamp as one mode (components/halo_bridge/halo_mode.h).
+c++ -std=c++17 -Wall -Wextra -Werror -Icomponents/halo_bridge tests/mode_check.cpp components/halo_bridge/halo_mode.cpp -o "$tmp/mode_check"
+"$tmp/mode_check"
 # Added 2026-12-27: the web page's API (components/halo_web).
 c++ -std=c++17 -Wall -Wextra -Werror -Icomponents/halo_web tests/web_check.cpp components/halo_web/halo_web_logic.cpp components/halo_mqtt/halo_mqtt_logic.cpp -o "$tmp/web_check"
 "$tmp/web_check"

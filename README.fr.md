@@ -154,9 +154,12 @@ les commandes **sans retain**.
 | `brightness/set` | `0`–`100` (`0` éteint la lampe) | `brightness/state` | `1`–`100`, `0` éteinte, ou `-1` inconnu |
 | `temperature/set` | `2700`–`6500` | `temperature/state` | `2700`–`6500`, ou `-1` inconnu |
 | `auto/set` | `1` Auto, `0` sortie d'Auto | `auto/state` | `1`, `0`, ou `-1` inconnu |
+| `mode/set` | `0`–`7` : zones et Auto en une valeur | `mode/state` | `0`–`7`, ou `-1` inconnu |
 | `pair` | `1` | `radio`, `radio/status`, `available`, `rssi` | l'état du pont |
 
-**Ne renvoie jamais un état vers un sujet `/set`.** Une règle qui recopie
+**Ne renvoie jamais un état vers un sujet `/set`**, sauf `mode/state` vers
+`mode/set` : le pont tient compte de cet écho
+([un seul mode](docs/mqtt.md#one-mode-modeset-modestate), en anglais). Une règle qui recopie
 `front/state` dans `front/set` transforme les retours du pont en commandes.
 Pendant nos tests, une telle automatisation a éteint la lampe toute seule.
 Toutes les règles (retain, QoS, commandes ignorées, textes d'état) sont dans
