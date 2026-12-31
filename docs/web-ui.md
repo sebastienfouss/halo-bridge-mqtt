@@ -126,6 +126,10 @@ or reset button.
 
 It notes:
 - the commands from the page or MQTT, and why the bridge refused one;
+- for a `mode` command ([one mode](mqtt.md#one-mode-modeset-modestate)):
+  "(already so)" when it changed nothing, "(held: maybe an echo)" when the
+  bridge holds it, then "Mode … sent after the wait" or "Mode … dropped: an
+  echo of an earlier state";
 - pairing and page password changes;
 - the zones, with "(remote)" when the remote changed them;
 - the remote's brightness and colour temperature: one turn of the dial gives

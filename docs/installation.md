@@ -76,6 +76,12 @@ Tested on 2026-12-29 on our S3 Super Mini and XIAO ESP32C3, with esptool
 
 Writing the S3 image without erasing was not tested.
 
+**mqtt-v2.1.0:** the S3 image is mqtt-v2.0.0's, unchanged (same SHA-256): the S3
+code is the same. In the C3 image, the app is byte for byte the build our C3
+ran for the tests of 2026-12-31, which we put on over Wi-Fi. The rest of the
+image (bootloader, partition table, OTA data) is byte for byte mqtt-v2.0.0's.
+We didn't write this C3 image over USB.
+
 ## 1. Get the code
 
 ```sh
@@ -239,6 +245,12 @@ still `admin`, the C3 refuses every update over Wi-Fi: its OTA password is
 then random (from the code, `update_ota_password_()`; not tried on a board).
 An upload took between 7 s and 198 s, depending on the Wi-Fi signal. The C3
 then restarts; MQTT was back less than half a minute later.
+
+### Upgrading from mqtt-v2.0.0
+
+Update the C3 over Wi-Fi, as above. The S3 doesn't change. Our C3 kept its
+Wi-Fi, page password, MQTT settings and pairing, and published its states
+again less than half a minute after the upload (2026-12-31).
 
 ### Upgrading from mqtt-v1.2.0 or earlier
 

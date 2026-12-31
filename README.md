@@ -41,7 +41,7 @@ bench results are in [docs/protocol.md](docs/protocol.md), each change in the
 | Levels after the remote's favourite button | unknown until the next command or a turn of the dial | read from the lamp once the remote has been quiet for 5 s |
 | Auto | not tracked | read from the lamp, shown on the page and in `auto/state`; started or ended with the page's Auto button or `auto/set` |
 | Turning on with other zones | came on with the zones it remembered | the new zones are set while the lamp is still off: no flash |
-| Integration | Home Assistant API (ESPHome) | MQTT, any broker and client; retained states, `-1` when unknown |
+| Integration | Home Assistant API (ESPHome) | MQTT, any broker and client; retained states, `-1` when unknown; the zones and Auto as one mode (`mode/set`, `mode/state`), for controllers that keep their own copy of the lamp's state |
 | Web page | none | control, guided test, status, log and settings, in French and English, behind Digest authentication; the log is kept by the bridge (its last 50 entries) |
 | C3 image | built with your Wi-Fi, keys and passwords (`secrets.yaml`) | holds no secret, so one image fits every bridge: the Wi-Fi from the bridge's own network, the rest from the page; updates over Wi-Fi take the page's password |
 | Settings | in the YAML, then reflash | Wi-Fi network, broker, port, user, password, topic prefix and page password from the web page, without reflashing |
@@ -159,12 +159,15 @@ our tests, such an automation switched the lamp off on its own. All the rules
 (retain, QoS, ignored commands, status texts) are in
 [docs/mqtt.md](docs/mqtt.md).
 
-## Loxone
+### Use case: Loxone
 
-Loxone talks MQTT through a broker: send the commands from virtual outputs,
-read the states into virtual inputs, and filter out `-1` (unknown). The
-[Loxone section](docs/mqtt.md#loxone) is generic: no Miniserver
-configuration was tested while writing it.
+An example of a controller that keeps its own copy of the lamp, tested with a
+Miniserver Gen 2. One tile in the Loxone app, with the moods Off, Front,
+Back, Both and Auto, follows the lamp from the app and from the remote. The
+Miniserver reads `mode/state` over MQTT, and sends the mode back through the
+HTTP API, which was faster on our Miniserver than its own MQTT publications. Each step, the formulas, the
+tests and the security notes: [docs/loxone.md](docs/loxone.md)
+([en français](docs/loxone.fr.md)).
 
 ## Web page
 
@@ -217,7 +220,7 @@ change the default password. See [SECURITY.md](SECURITY.md).
 
 [Installation](docs/installation.md) · [Wiring](docs/wiring.md) ·
 [Pairing](docs/pairing.md) · [Web page](docs/web-ui.md) ·
-[MQTT](docs/mqtt.md) · [HTTP API](docs/api.md) ·
+[MQTT](docs/mqtt.md) · [HTTP API](docs/api.md) · [Use case: Loxone](docs/loxone.md) ·
 [Protocol](docs/protocol.md) · [Troubleshooting](docs/troubleshooting.md) ·
 [Development](docs/development.md) · [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Credits](CREDITS.md)

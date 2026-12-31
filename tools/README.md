@@ -1,9 +1,28 @@
-# Dev tools
+# Tools
 
-None of these are needed to run the bridge. They're for working on the radio
-and the protocol. Run the commands from the repository root.
+Run the commands from the repository root.
 
-## wire.py: stand in for the C3
+## loxone_header.py: the header for a Loxone Miniserver
+
+For the [Loxone use case](../docs/loxone.md). Prints the HTTP header a Loxone
+virtual output needs to send commands to the bridge: Loxone only sends Basic,
+the page only takes Digest. Python 3, no package. It asks for the page's
+password and never prints it. `--check` first sends the bridge a POST with no
+setting (the lamp doesn't move): `400` means the header was accepted. Piped,
+it prints no line break at the end.
+
+```sh
+python3 tools/loxone_header.py --check http://192.0.2.20 | pbcopy
+```
+
+What the header gives access to: [security](../docs/loxone.md#security).
+
+## Dev tools
+
+The tools below aren't needed to run the bridge. They're for working on the
+radio and the protocol.
+
+### wire.py: stand in for the C3
 
 Talks the bridge protocol to an S3 running the USB build, so a PC can play the
 C3's part. Needs `pip install pyserial`.
@@ -23,7 +42,7 @@ README. The S3 keeps nothing across a restart, so send `config` again after
 one. `tools/wire.py -h` lists every option. Flash the normal build again to
 go back to the C3.
 
-## s3-bench: bring-up firmware for the S3
+### s3-bench: bring-up firmware for the S3
 
 A separate ESP-IDF project on the same pinned ESP-IDF. It replaces the bridge
 firmware until you flash that again.
@@ -54,7 +73,7 @@ which git ignores so the address stays out of the repository:
 
 Without it, the burst is skipped.
 
-## replay.c: find out why a capture didn't decode
+### replay.c: find out why a capture didn't decode
 
 Runs raw captures through the real demodulator and detector on a PC, and
 shows near misses.

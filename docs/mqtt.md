@@ -132,7 +132,8 @@ The mode is one number: bit 0 the front, bit 1 the back, bit 2 Auto.
   mode, rather than publish `-1`.
 
 A controller that keeps its own copy may send a state back as a command, late.
-The bridge allows for that on `mode/set` only:
+The bridge allows for that on `mode/set`, and on `mode` in `POST /api/set`,
+only:
 - A command equal to what the bridge is showing or bringing the lamp to
   changes nothing. In the page's log it reads "already so".
 - A command asking for a value `mode/state` had in the last 4 s, but not now,
@@ -187,7 +188,7 @@ Do not write a rule that publishes to a `/set` topic because a `/state`
 message arrived. Send commands only when someone actually does something: a
 button, a slider, a schedule.
 
-- Every command makes the bridge publish all six states again. A rule that
+- Every command makes the bridge publish all eight states again. A rule that
   reacts to "a state message arrived" sends a new command each time, and each
   command brings a new burst of states. The loop never stops, and each round
   is a radio transmission to the lamp.
@@ -218,11 +219,10 @@ mosquitto_pub -h 192.0.2.10 -u USER -P PASSWORD -t benq/halo/temperature/set -m 
 
 ## Loxone
 
-This project was tested with plain MQTT clients and the web page. The Loxone
-side was **not verified** with a Miniserver here, so this section describes a
-pattern, not exact menu names. Check the documentation of whatever links your
-Miniserver to MQTT (a gateway or plugin that maps MQTT topics to virtual inputs
-and outputs).
+One use case, tested with a Miniserver Gen 2, is in [loxone.md](loxone.md):
+one tile for the zones and Auto, fed by `mode/state`, sending the mode back
+through the HTTP API. The notes below are for the other topics. They were not
+tested with a Miniserver.
 
 - **From the bridge to Loxone:** map each `/state` topic to a virtual input.
   Treat `-1` as "unknown": show it as such, or keep the last value, and never

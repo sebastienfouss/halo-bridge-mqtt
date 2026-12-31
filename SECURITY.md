@@ -26,6 +26,12 @@ own. Read this before you install it.
   your network who knows it can flash any firmware on the C3: choose a long,
   unique one. While the page still has `admin`, the C3 refuses every update
   over Wi-Fi.
+- **A Digest header made once** (`tools/loxone_header.py`, for Loxone, which
+  only sends Basic) keeps working until the page's password changes: ESPHome
+  doesn't track the nonces it gives out. The header is refused on GET, but it
+  opens every POST, a new page password included, so it is worth the
+  password. It crosses the network in clear with every command. Change the
+  page's password to revoke it. See [the Loxone use case](docs/loxone.md#security).
 - **The firmware image holds no secret** (since mqtt-v2.0.0): the Wi-Fi
   password, the MQTT settings and the page's password are saved in the C3's
   flash, not built in. Anyone who can read the C3's flash over USB can read

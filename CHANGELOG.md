@@ -4,24 +4,54 @@ Changes in halo-bridge-mqtt since
 [ESPBoards screenbar-halo-bridge v1.0.0](https://github.com/ESPBoards/screenbar-halo-bridge/releases/tag/v1.0.0)
 (2026-11-14). Commit hashes refer to this repository's history.
 
-## Unreleased
+## mqtt-v2.1.0 (2026-12-31)
+
+**Upgrading from mqtt-v2.0.0:** update the C3 over Wi-Fi; the S3 doesn't
+change. Settings and pairing are kept. See
+[upgrading](docs/installation.md#upgrading-from-mqtt-v200).
 
 ### C3: the lamp as one mode (2026-12-31)
 
 - **`mode/set` and `mode/state`**, and `mode` in `POST /api/set` and
   `GET /api/state`: the zones and Auto in one value, `0` to `7` (bit 0 the
   front, bit 1 the back, bit 2 Auto). For a controller that shows the lamp as
-  one choice, such as a Loxone lighting mood. See
-  [one mode](docs/mqtt.md#one-mode-modeset-modestate).
+  one choice and keeps its own copy of it, such as a lighting scene or a
+  select. See [one mode](docs/mqtt.md#one-mode-modeset-modestate).
 - `mode/state` shows no steps on the way. After a command it reads what was
   asked once commands stop for 2 s, until the lamp shows it, the remote
-  changes it, or 15 s go by. It never reads `-1` while Auto starts.
-- A `mode` command asking for a value the state had in the last 4 s, but not
-  now, may be a controller's late echo of it: the bridge holds it until the
-  state has stayed the same for 3 s, and drops it if the controller echoes the
-  current state meanwhile. The page's log shows both cases.
+  changes it, or 15 s go by. It never reads `-1` while Auto starts, and after
+  a start of the C3 it isn't published as `-1`.
+- A `mode` command equal to the state changes nothing. One asking for a value
+  the state had in the last 4 s, but not now, may be a controller's late echo
+  of it: the bridge holds it until the state has stayed the same for 3 s, and
+  drops it if the controller echoes the current state meanwhile. The page's
+  log shows each case.
 - The other topics and fields are unchanged.
-- Tested on the host (`mqtt/tests/mode_check.cpp`); not yet on the lamp.
+- Tested on the host (`mqtt/tests/mode_check.cpp`, 16 sequences) and on our
+  lamp, through the Loxone use case below.
+
+### Use case: Loxone (2026-12-31)
+
+- [docs/loxone.md](docs/loxone.md) ([en français](docs/loxone.fr.md)): one
+  tile in the Loxone app for the zones and Auto. A Miniserver Gen 2 reads
+  `mode/state` over MQTT and sends `mode` through `POST /api/set`. The page
+  gives each step, the two formulas, eight tests from the app and the remote
+  (one command or none each, no step on the way), and what the header gives
+  access to.
+- `tools/loxone_header.py` makes the Digest header Loxone needs, since its
+  virtual outputs only send Basic, and checks it with the bridge.
+- SECURITY.md: such a header works until the page's password changes, and it
+  opens every POST.
+
+### Images
+
+- `halo-bridge-s3.bin` is mqtt-v2.0.0's, unchanged: the S3 code is the same.
+- `halo-bridge-c3.factory.bin`: its app is the build our C3 ran for the tests,
+  and the rest is byte for byte mqtt-v2.0.0's image. Not written over USB.
+
+### Docs
+
+- docs/mqtt.md: a command makes the bridge publish all eight states, not six.
 
 ## mqtt-v2.0.0 (2026-12-29)
 

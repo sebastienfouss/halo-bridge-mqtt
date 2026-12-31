@@ -26,6 +26,8 @@ make replay                                                  # builds the captur
 `make test` runs eight suites. `mqtt/tests/check.sh` needs `cc` and `c++`.
 It passes with Apple clang and with GCC 15. It checks:
 - the value conversions and level round trips of `halo_bridge.cpp`;
+- the mode (`halo_mode.cpp`): what `mode/state` shows after commands, the
+  remote and Auto, and which echoes are held or dropped;
 - the web API logic (`halo_web_logic.cpp`);
 - the MQTT logic (`halo_mqtt_logic.cpp`);
 - that the page has an English translation for every message the C3's API can

@@ -43,7 +43,7 @@ changement dans le [CHANGELOG](CHANGELOG.md) (en anglais).
 | Niveaux après le bouton Favori de la télécommande | inconnus jusqu'à la prochaine commande ou un tour de molette | lus à la lampe quand la télécommande se tait depuis 5 s |
 | Auto | non suivi | lu à la lampe, affiché sur la page et dans `auto/state` ; lancé ou arrêté par le bouton Auto de la page ou `auto/set` |
 | Allumer sur d'autres zones | s'allumait sur les zones mémorisées | les nouvelles zones sont réglées pendant que la lampe est encore éteinte : pas de clignotement |
-| Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client ; états retenus, `-1` si inconnu |
+| Intégration | API Home Assistant (ESPHome) | MQTT, n'importe quel broker et client ; états retenus, `-1` si inconnu ; les zones et Auto en un seul mode (`mode/set`, `mode/state`), pour les contrôleurs qui gardent leur propre copie de l'état de la lampe |
 | Page web | aucune | pilotage, test guidé, état, journal et réglages, en français et en anglais, derrière une authentification Digest ; le journal est gardé par le pont (ses 50 dernières entrées) |
 | Image du C3 | compilée avec ton Wi-Fi, tes clés et tes mots de passe (`secrets.yaml`) | ne contient aucun secret, donc la même image pour tous les ponts : le Wi-Fi depuis le réseau du pont, le reste depuis la page ; les mises à jour par le Wi-Fi prennent le mot de passe de la page |
 | Réglages | dans le YAML, puis reflasher | réseau Wi-Fi, broker, port, utilisateur, mot de passe, préfixe des sujets et mot de passe de la page depuis la page web, sans reflasher |
@@ -165,12 +165,15 @@ Pendant nos tests, une telle automatisation a éteint la lampe toute seule.
 Toutes les règles (retain, QoS, commandes ignorées, textes d'état) sont dans
 [docs/mqtt.md](docs/mqtt.md).
 
-## Loxone
+### Cas d'usage : Loxone
 
-Loxone parle MQTT via un broker : envoie les commandes depuis des sorties
-virtuelles, lis les états dans des entrées virtuelles, et écarte les `-1`
-(inconnu). La [section Loxone](docs/mqtt.md#loxone) reste générique :
-aucune configuration de Miniserver n'a été testée pour l'écrire.
+Un exemple de contrôleur qui garde sa propre copie de la lampe, testé avec un
+Miniserver Gen 2. Une seule tuile dans l'app Loxone, avec les ambiances Off,
+Avant, Arrière, Lumineux et Auto, suit la lampe depuis l'app comme depuis la
+télécommande. Le Miniserver lit `mode/state` en MQTT, et renvoie le mode par
+l'API HTTP, plus rapide sur notre Miniserver que ses propres publications MQTT. Chaque étape, les
+formules, les tests et les points de sécurité :
+[docs/loxone.fr.md](docs/loxone.fr.md), en français.
 
 ## Page web
 
@@ -226,7 +229,7 @@ domestique et change le mot de passe par défaut. Voir [SECURITY.md](SECURITY.md
 
 [Installation](docs/installation.md) · [Câblage](docs/wiring.md) ·
 [Appairage](docs/pairing.md) · [Page web](docs/web-ui.md) ·
-[MQTT](docs/mqtt.md) · [API HTTP](docs/api.md) ·
+[MQTT](docs/mqtt.md) · [API HTTP](docs/api.md) · [Cas d'usage : Loxone (en français)](docs/loxone.fr.md) ·
 [Protocole](docs/protocol.md) · [Dépannage](docs/troubleshooting.md) ·
 [Développement](docs/development.md) · [Changelog](CHANGELOG.md) ·
 [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) · [Crédits](CREDITS.md)

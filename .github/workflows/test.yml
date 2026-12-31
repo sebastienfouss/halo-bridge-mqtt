@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: make test CC=${{ matrix.cc }}
       - run: make replay CC=${{ matrix.cc }}
-      - run: python3 -m py_compile tools/wire.py
+      - run: python3 -m py_compile tools/wire.py tools/loxone_header.py
 
   # The host tests never build the ESPHome component's C++.
   c3:
